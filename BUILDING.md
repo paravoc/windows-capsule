@@ -1,5 +1,7 @@
 # Сборка, проверка и публикация
 
+Для обычной установки [скачай Windows-Capsule-Setup.exe](https://github.com/paravoc/windows-capsule/releases/latest/download/Windows-Capsule-Setup.exe). Дальнейшие инструкции предназначены для разработки и тестирования.
+
 ## Где что работает
 
 | Среда | Что проверяется |
@@ -66,6 +68,20 @@ docker build --build-arg RID=win-arm64 --output type=local,dest=artifacts/docker
 ## GitHub Actions
 
 [Сценарий проверок](.github/workflows/checks.yml) запускается при push, pull request и вручную через **Actions → Desktop checks → Run workflow**. Он использует [стандартные среды GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Для приватных репозиториев учитывай доступные минуты. У workflow есть доступ к содержимому только для чтения. EXE, снимки экрана и отчёты не загружаются в артефакты и релизы.
+
+## Установщик
+
+Сценарий **Actions → Windows installer → Run workflow** запускается вручную из ветки `main`. На отдельной машине он проверяет контрольную сумму и подпись Inno Setup, собирает автономные версии x64 и ARM64, упаковывает их в один установщик и проверяет установку и удаление на Windows x64. Установщик выбирает нужную архитектуру сам. Локальные данные пользователя остаются в профиле.
+
+После успешной проверки отдельное задание получает право на запись для создания черновика выпуска. Перед публикацией проверь контрольную сумму и сам файл. Установщик не подписан. Для новой версии измени номер в `DynamicIsland.csproj`.
+
+Для локальной сборки без установки приложения нужен подписанный компилятор [Inno Setup](https://jrsoftware.org/isinfo.php) 7.1.1 и PowerShell 7. Подставь путь к ISCC.exe в команду
+
+```powershell
+./scripts/Build-Installer.ps1 -Compiler 'C:\Tools\Inno Setup 7\ISCC.exe'
+```
+
+Флаг `-Verify` устанавливает и удаляет программу для текущего пользователя. Запускай эту проверку только на чистой тестовой машине.
 
 ## Публикация
 

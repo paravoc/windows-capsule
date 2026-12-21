@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="316" height="62" viewBox="0 0 316 62" role="img" aria-labelledby="name">
+  <title id="name">Скачать для Windows 11, x64 или ARM64</title>
+  <rect x=".5" y=".5" width="315" height="61" rx="12" fill="#13743f" stroke="#279655"/>
+  <g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 17v18m-8-8 8 8 8-8M20 36v5a2 2 0 0 0 2 2h20a2 2 0 0 0 2-2v-5"/>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="60" y="27" fill="#fff" font-size="18" font-weight="700">Скачать для Windows 11</text>
+    <text x="61" y="46" fill="#dcfce7" font-size="13">Установщик  ·  x64 и ARM64</text>
+  </g>
+</svg>

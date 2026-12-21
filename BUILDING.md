@@ -75,6 +75,8 @@ docker build --build-arg RID=win-arm64 --output type=local,dest=artifacts/docker
 
 После успешной проверки отдельное задание получает право на запись для создания черновика выпуска. Перед публикацией проверь контрольную сумму и сам файл. Установщик не подписан. Для новой версии измени номер в `DynamicIsland.csproj`.
 
+После публикации сохрани SHA-256 проверенного установщика в [installer/release.sha256](installer/release.sha256). При обновлении этого файла в `main` [Test public installer](.github/workflows/check-download.yml) скачивает последнюю версию по ссылке из README без авторизации. На Windows x64 и ARM64 он сверяет файл с проверенной суммой, проверяет установку в стандартную папку, ярлык в меню «Пуск», работу приложения и удаление. Повторить проверку можно через **Actions → Test public installer → Run workflow**.
+
 Для локальной сборки без установки приложения нужен подписанный компилятор [Inno Setup](https://jrsoftware.org/isinfo.php) 7.1.1 и PowerShell 7. Подставь путь к ISCC.exe в команду
 
 ```powershell

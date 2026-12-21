@@ -72,7 +72,7 @@ public partial class TopWindow
         refresh=null;
         Pages.Content=null;
         Footer.Cursor=id==1?Cursors.Arrow:Cursors.Hand;
-        Footer.Text=id==0?"Dynamic Island   ·   инструменты":id>8?"←  На главную":"Dynamic Island   ·   инструменты";
+        Footer.Text=id>8?"←  На главную":"Островок   ·   инструменты";
         ShowNoteFooter();
         if(id==0){RefreshNotes();return;}
         if(id==5){Pin(true);archiveOpen=false;noteQuery="";ListNotes();return;}
@@ -187,7 +187,7 @@ public partial class TopWindow
                 Add(T("Приложения через запятую. Пустое поле — все.",12,false,Gray));
                 var filter=Entry(S.Filter,"Telegram, Discord");filter.TextChanged+=(_,_)=>{S.Filter=filter.Text;Change();};filter.GotFocus+=(_,_)=>Pin(true);
                 Add(Box(filter,39));
-                Add(B("Показать пример",()=>{ClosePanel();Toast("Dynamic Island","Островок на связи","Пример уведомления","\uEA8F",3700,true);}));
+                Add(B("Показать пример",()=>{ClosePanel();Toast("Островок","Островок на связи","Пример уведомления","\uEA8F",3700,true);}));
                 Add(B("Не беспокоить",()=>Page(2)));
                 break;
             case 10:
@@ -295,7 +295,8 @@ public partial class TopWindow
                     B("Снимок области",Snip,149)));
                 break;
             case 19:
-                Heading("Dynamic Island",typeof(App).Assembly.GetName().Version?.ToString(2)+" • личная сборка");
+                Heading("Островок",typeof(App).Assembly.GetName().Version?.ToString(3)??"");
+                Add(T("© 2026 kadrxy. Изменения © 2026 paravoc",12));
                 Add(T("Основа — kadrxy/Dynamic-Island",13,true));
                 using (var stream=typeof(App).Assembly.GetManifestResourceStream("DynamicIsland.LICENSE"))
                 {

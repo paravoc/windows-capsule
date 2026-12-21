@@ -1,0 +1,62 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Verify the official Inno Setup distribution
+        shell: pwsh
+        run: |
+          $source = 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe'
+          $file = "$env:RUNNER_TEMP\innosetup-7.1.1-x64.exe"
+          Invoke-WebRequest -Uri $source -OutFile $file
+          if ((Get-FileHash -LiteralPath $file).Hash -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') { throw 'Unexpected installer checksum' }
+          $sig = Get-AuthenticodeSignature -LiteralPath $file
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike 'CN=Pyrsys B.V.,*') { throw 'Unexpected publisher' }
+          $argsList = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS','/CURRENTUSER',('/DIR="' + $env:RUNNER_TEMP + '\Inno"'))
+          $p = Start-Process -FilePath $file -ArgumentList $argsList -WindowStyle Hidden -Wait -PassThru
+          if ($p.ExitCode) { throw "Inno Setup installation failed $($p.ExitCode)" }
+      - name: Package both architectures, install, test and uninstall
+        id: build
+        shell: pwsh
+        run: ./scripts/Build-Installer.ps1 -Compiler "$env:RUNNER_TEMP\Inno\ISCC.exe" -Verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Windows-Capsule-Setup
+          path: ${{ steps.build.outputs.folder }}
+          if-no-files-found: error
+          compression-level: 0
+
+  draft:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: Windows-Capsule-Setup
+      - name: Prepare a draft for manual review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          sha256sum -c Windows-Capsule-Setup.exe.sha256
+          gh release create "v$VERSION" Windows-Capsule-Setup.exe Windows-Capsule-Setup.exe.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "Островок $VERSION" \
+            --notes "Скачайте Windows-Capsule-Setup.exe и откройте его. Примите условия и нажмите «Установить». Приложение запустится автоматически. Установщик включает .NET и сам выбирает x64 или ARM64. Поддерживается Windows 11. Цифровой подписи у сборки нет."

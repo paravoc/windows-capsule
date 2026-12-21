@@ -1,7 +1,7 @@
 Third-party notices
 ===================
 
-This file accompanies the framework-dependent Windows builds. Keep it
+This file accompanies the Windows builds and the installer. Keep it
 together with LICENSE and PresentMon-LICENSE.txt. The notices below cover
 the components identified for each section.
 
@@ -54,7 +54,8 @@ Microsoft.Windows.SDK.NET.Ref 10.0.19041.57
 Copyright (c) Microsoft Corporation. All rights reserved.
 
 The Windows builds include Microsoft.Windows.SDK.NET.dll and
-WinRT.Runtime.dll to call Windows Runtime APIs. The Windows SDK terms
+WinRT.Runtime.dll to call Windows Runtime APIs. The self-contained
+distribution also includes D3DCompiler_47_cor3.dll. The Windows SDK terms
 apply to Microsoft SDK components. The project's MIT license grants no
 additional rights to those components. The SDK permits redistribution of
 the listed unmodified files as part of a Windows application, subject to
@@ -98,11 +99,21 @@ https://github.com/microsoft/CsWinRT/blob/8649ee3eeb2445ca2a36d80d878ef60b96a6c6
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
 
-.NET application host
----------------------
+.NET application host and runtime
+---------------------------------
 
 Each framework-dependent executable uses the native application host
 for its architecture. The .NET Desktop Runtime is installed separately.
+
+The self-contained installer includes the architecture-specific
+Microsoft.NETCore.App.Runtime and Microsoft.WindowsDesktop.App.Runtime
+10.0.16 packages for win-x64 and win-arm64. Only the matching set is
+installed. Microsoft components including coreclr.dll, the native
+Microsoft.DiaSymReader.Native.*.dll, PresentationNative_cor3.dll,
+vcruntime140_cor3.dll and wpfgfx_cor3.dll are subject to the applicable
+.NET Library License. The open source notices below apply separately.
+https://github.com/dotnet/core/blob/main/license-information-windows.md
+https://dotnet.microsoft.com/en-us/dotnet_library_license.htm
 
 Microsoft.NETCore.App.Host.win-x64 or Microsoft.NETCore.App.Host.win-arm64
 Version 10.0.16 from .NET SDK 10.0.405

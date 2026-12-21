@@ -93,9 +93,12 @@ public partial class TopWindow
         blockHover=false;HoverAt(false,true);
         check(form==Form.Compact,"Watch reading remains directly clickable");
         S.AnchorY=0;S.Magnetic=true;PlaceIn(area,false);UpdateLayout();
+        // Layout rounding can put two centred sizes on opposite sides of a
+        // half-pixel. Check each screen coordinate against the actual edge.
+        bool AtTop(Point p)=>Math.Abs(p.Y-area.Top)<=1;
         var top=Island.PointToScreen(new Point());
         HoverAt(true,false);await WaitForReveal(.36);
-        check(Math.Abs(Island.PointToScreen(new Point()).Y-top.Y)<2 && Math.Abs(Center().X-center.X)<2,
+        check(AtTop(top) && AtTop(Island.PointToScreen(new Point())) && Math.Abs(Center().X-center.X)<2,
             "Docked island expands symmetrically along the top edge");
         LeaveIsland();await WaitForReveal();
         foreach(int size in new[]{0,2})
@@ -103,9 +106,10 @@ public partial class TopWindow
             S.Scale=size;Compact(true);UpdateLayout();
             var before=Island.PointToScreen(new Point());
             HoverAt(true,false);await Record();
+            var after=Island.PointToScreen(new Point());
             check(sizes.Max()/Scale is >353 and <357 && !revealing &&
-                Math.Abs(Island.PointToScreen(new Point()).Y-before.Y)<2 && snow.RenderSize==Crop.RenderSize,
-                $"Scaled opening stays at the top edge with snow, scale {size}, peak {sizes.Max()/Scale:F2}, top offset {Island.PointToScreen(new Point()).Y-before.Y:F1}");
+                AtTop(before) && AtTop(after) && snow.RenderSize==Crop.RenderSize,
+                $"Scaled opening stays at the top edge with snow, scale {size}, peak {sizes.Max()/Scale:F2}, offsets {before.Y-area.Top:F1} and {after.Y-area.Top:F1}");
             LeaveIsland();await Record();
             check(sizes.Min()/Scale is >33 and <33.9 && !revealing && snowContinuous &&
                 Math.Abs(Island.ActualHeight-34*Scale)<1 && Math.Abs(Island.ActualWidth-120*Scale)<1,

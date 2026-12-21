@@ -59,8 +59,10 @@ public partial class TopWindow
     async Task MotionProof(string dir)
     {
         var frames=new List<(BitmapSource frame,int at)>();
-        Stage.Background=Paint("#343944");
-        S.Scale=0;S.AnchorX=.5;S.AnchorY=0;S.Magnetic=true;
+        // Keep the README animation transparent in both GitHub themes.
+        // Centre the strip so both compact and expanded states have even margins.
+        Stage.Background=null;
+        S.Scale=0;S.AnchorX=S.AnchorY=.5;S.Magnetic=true;
         PlaceIn(new System.Drawing.Rectangle(-24000,-24000,2400,1440),false);
         var idle=Readout.Empty with{Program="Браузер",Cpu=16,Ram=53,Volume=60,Battery=75,Power=true,Layout="RU"};
         ApplySample(idle);Compact(true);Time.Text=BigTime.Text="15:39";
@@ -75,7 +77,7 @@ public partial class TopWindow
                 UpdateLayout();DrawPosition();UpdateLayout();
                 var sheet=new RenderTargetBitmap(840,693,144,144,PixelFormats.Pbgra32);
                 sheet.Render(Stage);
-                var bmp=new CroppedBitmap(sheet,new Int32Rect(120,0,600,480));bmp.Freeze();
+                var bmp=new CroppedBitmap(sheet,new Int32Rect(120,106,600,480));bmp.Freeze();
                 frames.Add((bmp,(int)clock.ElapsedMilliseconds));
             }while(clock.ElapsedMilliseconds-start<span+follow);
         }

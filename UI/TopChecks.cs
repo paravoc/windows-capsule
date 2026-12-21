@@ -114,7 +114,7 @@ public partial class TopWindow
         PlaceIn(work,false);
         ApplySample(Readout.Empty with{Program="Браузер",Ram=53,Volume=60,Battery=75,Power=true,Layout="RU"});
         Time.Text=BigTime.Text="16:15";
-        Expand(true);await Task.Delay(420);UpdateLayout();
+        Expand(true);await WaitForReveal();
         Point At(double x,double y)=>Island.PointToScreen(new Point(x,y));
         Point Center()=>At(Island.ActualWidth/2,Island.ActualHeight/2);
         Vector Move(double dx,double dy)=>new(dx*dpi.DpiScaleX,dy*dpi.DpiScaleY);
@@ -245,7 +245,7 @@ public partial class TopWindow
         origin=Center();MoveToPointer(new Point(work.Left+3,work.Top+4));EndDrag(work);
         await Task.Delay(95);
         check(coast.X==0 && coast.Y==0,"Outward throw suppressed at the screen corner");
-        await Task.Delay(290);Expand(true);await Task.Delay(440);UpdateLayout();
+        await Task.Delay(290);Expand(true);await WaitForReveal();
         var corner=At(0,0);
         var far=Island.TranslatePoint(new Point(Island.ActualWidth,Island.ActualHeight),Stage);
         check((corner-new Point(work.Left,work.Top)).Length<3 && far.X<=Width && far.Y<=Height,
@@ -465,9 +465,9 @@ public partial class TopWindow
                     Check(w.ActivityText.Text=="" && w.snow.IsVisible && w.Island.Width==120 && w.Activity.Width==0,
                         "Network change leaves clock and snow untouched");
                 }
-                w.Expand(true);await Task.Delay(420);
+                w.Expand(true);await w.WaitForReveal();
                 Check(w.DownloadRate.IsVisible && w.DownloadRate.Text=="↓ 9,5 МБ/с","Download speed on expanded home");
-                Check(w.PanelView.IsVisible && w.Island.ActualWidth==424,"Expanded panel");
+                Check(w.PanelView.IsVisible && w.Island.ActualWidth==424,$"Expanded panel, width {w.Island.ActualWidth:F2}, visible {w.PanelView.IsVisible}");
                 Snap("home-empty");
                 w.OnMusic(new MediaInfo{Active=true,Title="Вечерний город",Artist="Фоновая музыка",Aumid="Плеер",Playing=true,Pos=78,Dur=221,PosAt=DateTime.Now});
                 Snap("home");
@@ -525,7 +525,7 @@ public partial class TopWindow
                 Check(w.ActivityText.Text=="Handy" && w.Mic.IsVisible && w.CrossMic.Visibility==Collapsed,"Named Handy session");
                 Check(w.snow.Playing && w.snow.SnowTime>beforeHandy && w.snow.ActualWidth==w.Island.ActualWidth,
                     "Handy uses the same moving snow across the wider capsule");
-                w.Expand(true);await Task.Delay(410);Snap("handy-home");
+                w.Expand(true);await w.WaitForReveal();Snap("handy-home");
                 Check(w.SensorCard.IsVisible && w.SensorName.Text=="Handy","Owner on expanded home");
                 S.Snow=false;w.DisplaySnow();Check(!w.snow.Playing && !w.snow.IsVisible,"Disable snow on expanded home");
                 S.Snow=true;w.DisplaySnow();Check(w.snow.Playing,"Re-enable snow while the mic stays active");
@@ -556,7 +556,7 @@ public partial class TopWindow
                 w.Compact(true);w.sideX=-1;w.sideY=-1;w.RoundEdges();Snap("corner");
                 Check(w.Island.CornerRadius.TopLeft==0 && w.Island.CornerRadius.BottomRight==17,"Corner morph");
                 w.sideX=w.sideY=0;w.RoundEdges();
-                w.Expand(false);await Task.Delay(85);w.ClosePanel();await Task.Delay(72);w.Expand(true);await Task.Delay(430);
+                w.Expand(false);await w.WaitForReveal(.35);w.ClosePanel();await w.WaitForReveal(.35);w.Expand(true);await w.WaitForReveal();
                 Check(w.PanelView.IsVisible && w.PanelView.Opacity==1 && w.Island.ActualWidth==424,"Reverse open mid-transition");
                 w.OnMusic(new MediaInfo{Active=true,Title="Вечерний город",Artist="Музыка",Aumid="Плеер",Playing=true,Pos=78,Dur=221,PosAt=DateTime.Now});
                 w.Expand(true);S.Look=8;w.ApplyLook();await Task.Delay(420);Snap("coast");

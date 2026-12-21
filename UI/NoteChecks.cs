@@ -1,0 +1,91 @@
+using System.Windows;
+using System.Windows.Controls;
+using DynamicIsland.Core;
+using static System.Windows.Visibility;
+
+namespace DynamicIsland.UI;
+
+public partial class TopWindow
+{
+    async Task NoteProof(Action<bool,string> check,Action<string> snap)
+    {
+        static void Click(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var idle=Readout.Empty with{Program="Браузер",Ram=53,Volume=60,Battery=75,Power=true,Layout="RU",Download=4.2};
+        ApplySample(idle);Time.Text=BigTime.Text="16:15";
+        Expand(true,5);await Task.Delay(420);snap("empty");
+        check(tab==5 && searchNotes!=null && S.Notes.Count==0,"Empty notebook opens");
+        OpenNote(new IslandNote());ListNotes();
+        check(S.Notes.Count==0,"Closing a blank draft leaves no record");
+        var first=new IslandNote();
+        OpenNote(first);
+        noteEditor!.Text="Забрать заказ\r\nПункт выдачи у метро · до пятницы";
+        await Task.Delay(700);
+        check(!noteDirty && savedLabel?.Text=="Сохранено" && S.Notes.Single()==first,"Typing and scheduled autosave");
+        ClosePanel();Compact(true);snap("unlisted");
+        check(ActivityText.Text=="" && compactNote==null && snow.IsVisible,"No unpinned note on the compact island");
+        Expand(true);await Task.Delay(410);snap("one");
+        check(HomeNote.IsVisible && leadNote==first && NextNote.Visibility==Collapsed,"Home preview");
+        Click((Button)HomeNote.Content);
+        check(editing==first && noteEditor!.Text==first.Text,"Home opens the original note");
+        Click(editorPin!);Click(editorAlarm!);UpdateLayout();snap("alarm");
+        check(alarmPanel!.IsVisible && first.Pinned,"Pin and reminder controls");
+        SetNoteAlarm(first,DateTime.Today.AddDays(1).AddHours(12));
+        Click(AddHomeNote);
+        var second=editing!;
+        var edit=noteEditor!;
+        edit.Text="На выходные\r\nКупить билеты";edit.CaretIndex=edit.Text.Length;
+        CheckLine(edit);check(ContinueList(edit),"Continue a checklist");
+        edit.SelectedText="Зарядить камеру";edit.CaretIndex=edit.Text.Length;
+        CheckLine(edit);
+        check(second.Text.Contains("☐ Купить билеты") && second.Text.Contains("☑ Зарядить камеру"),"Create and toggle checklist items");
+        UpdateLayout();
+        var box=edit.GetRectFromCharacterIndex(edit.Text.IndexOf('☑'));
+        var click=new Point(box.X+4,box.Top+box.Height/2);
+        check(ToggleCheckAt(edit,click) && second.Text.Contains("☐ Зарядить"),"Checkbox responds directly to a click");
+        CheckLine(edit);
+        PersistChanges();snap("editor");
+        var third=new IslandNote();OpenNote(third);
+        noteEditor!.Text="Идеи для островка\r\nДобавить анимацию для таймера";
+        var fourth=new IslandNote();OpenNote(fourth);noteEditor!.Text="Книги\r\nСписок на январь";
+        ListNotes();UpdateLayout();snap("list");
+        check(S.Notes.Count==4 && leadNote==first && NextNote.IsVisible==false,"Multiple notes with pinned priority");
+        searchNotes!.Text="камЕру";UpdateLayout();snap("search");
+        check(Pages.Content is Grid root && root.Children.OfType<ScrollViewer>().Single().Content is StackPanel items && items.Children.Count==1,"Search by body");
+        searchNotes.Clear();OpenNote(second);Click(editorPin!);
+        check(compactNote==second,"Newly pinned note leads the cycle");
+        Click(editorPin!);ArchiveNote(second);
+        check(second.Archived && compactNote==first,"Archive and unpin");
+        archiveOpen=true;ListNotes();UpdateLayout();snap("archive");
+        ArchiveNote(second);check(!second.Archived && !second.Pinned,"Restore without pinning");
+        archiveOpen=false;
+        Page(0);snap("home");
+        check(NextNote.IsVisible && leadNote==first,"Two entries on expanded home");
+        ApplyCapture(CaptureStatus.Empty with{Mic=true,Microphones=["Handy"]});snap("mic");
+        check(HomeNote.IsVisible && SensorCard.IsVisible && !NextNote.IsVisible,"Home with mic");
+        OnMusic(new MediaInfo{Active=true,Title="Вечерний город",Artist="Музыка",Aumid="Плеер",Playing=true});
+        snap("media");check(MediaNote.IsVisible && !Footer.IsVisible && Playing.IsVisible,"Note with music controls");
+        OnMusic(new MediaInfo());ClosePanel();Compact(true);
+        check(Mic.IsVisible && ActivityText.Text=="Handy","Mic has priority");
+        ApplyCapture(CaptureStatus.Empty);Compact(true);snap("compact");
+        check(lastMode=="note" && ActivityText.Text==first.Title && Title=="Dynamic Island","Only a pinned title on the island");
+        S.ShowPinnedNote=false;RefreshNotes();Compact(true);
+        check(ActivityText.Text=="","Capsule notes can be disabled");
+        S.ShowPinnedNote=true;RefreshNotes();gameFps=60;ApplySample(idle with{GamePid=1});Compact(true);
+        check(ActivityText.Text=="60 FPS","FPS has priority over pinned content");
+        gameFps=null;ApplySample(idle);ToggleTimer();Compact(true);
+        check(lastMode=="time","Timer has priority");ResetTimer();
+        var now=DateTime.Now;
+        first.RemindAt=now;third.RemindAt=now.AddSeconds(1);
+        CheckNoteReminders(now);await Task.Delay(365);snap("reminder");
+        check(Headline.Text==first.Title && first.RemindAt==null && third.RemindAt!=null,"Independent reminder pops up");
+        OpenNotice(true);await Task.Delay(430);
+        check(editing==first && noteEditor?.Text==first.Text,"Open the note from its reminder");
+        CheckNoteReminders(now.AddSeconds(1));snap("inline");
+        check(Inline.IsVisible && third.RemindAt==null && editing==first,"Second reminder preserves current editor");
+        ClearToast();
+        noteEditor!.Text=new string('Я',450)+"\r\n"+new string('А',16000);
+        ClosePanel();Compact(true);snap("long");
+        check(Island.Width<234 && ActivityText.Text.Length==450,"Long pinned titles keep compact width");
+        S.Tint=false;SetTints();Expand(true,5);await Task.Delay(415);snap("mono");
+    }
+}

@@ -1,0 +1,46 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# Visual Studio / VS Code / Rider user state
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+
+# .NET tooling
+TestResults/
+artifacts/
+project.lock.json
+project.fragment.lock.json
+
+# Local application data, logs, and secrets
+app.log
+crash.log
+settings.json
+tray.json
+discord_token.json
+*.pfx
+*.snk
+.env
+.env.*
+*.p12
+*.key
+*.pem
+*.exe
+*.dll
+*.zip
+*.msix
+*_wpftmp.csproj
+*.binlog
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store

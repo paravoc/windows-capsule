@@ -1,0 +1,174 @@
+using DynamicIsland.Core;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Forms=System.Windows.Forms;
+using static System.Windows.Visibility;
+
+namespace DynamicIsland.UI;
+
+public partial class TopWindow : Window
+{
+    static AppSettings S => App.Settings.Current;
+    static readonly FontFamily Symbols = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    static SolidColorBrush Paint(string hex) { var b=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
+    readonly LiveStatus monitor=new();
+    Readout status=Readout.Empty;
+    readonly DispatcherTimer pulse=Every(480), banner=Every(3800), persist=Every(550);
+    static DispatcherTimer Every(double ms) => new() { Interval=TimeSpan.FromMilliseconds(ms) };
+    readonly Stopwatch stopwatch=new();
+    readonly Dictionary<int,Button> icons=new();
+    static readonly (string icon,string title)[] Nav = [
+        ("\uE80F","Главная"),("\uE916","Таймер"),("\uE708","Тишина"),("\uE9D9","Итоги"),
+        ("\uECA5","Полка"),("\uE8A5","Заметки"),("\uE7FC","Игра"),("\uE790","Дизайн"),("\uE713","Опции")];
+    Button micBtn=null!, camBtn=null!, pinBtn=null!, playBtn=null!, likeBtn=null!;
+    bool pinned, reading, closed, hidden, existing, dirty, primed, moving;
+    int tickNo, tab;
+    string foreground="", lastSong="";
+    DateTime lastMeasure=DateTime.Now;
+    Point? origin;
+    MediaInfo media=new();
+    enum Form { Compact, Open, Toast, Peek }
+    Form form;
+    double Scale => S.Scale switch {0=>.86, 2=>1.15, _=>1};
+    static bool Quiet => S.QuietUntil>DateTime.Now;
+    static void Restart(DispatcherTimer t) { t.Stop(); t.Start(); }
+    static void Save() => App.Settings.Save();
+    void Change() { dirty=true; Restart(persist); }
+    static Button B(string label, Action click, double width=0, string? tip=null, double font=12)
+    {
+        var b=new Button{Content=label,FontSize=font,Margin=new Thickness(2),ToolTip=tip};
+        if(width>0) b.Width=width;
+        b.Click+=(_,_)=>click();
+        return b;
+    }
+    new static Button Icon(string glyph,string tip,Action click,double width=25,double size=13)
+    {
+        var b=B(glyph,click,width,tip,size);
+        b.FontFamily=Symbols; b.FontWeight=FontWeights.Normal; b.Padding=new Thickness(0);
+        b.Background=Brushes.Transparent; b.Foreground=Gray; b.Height=25; b.Margin=new Thickness(0);
+        System.Windows.Automation.AutomationProperties.SetName(b,tip);
+        return b;
+    }
+
+    public TopWindow()
+    {
+        InitializeComponent();
+        InitMotion();
+        // The clipped background stays alive as the foreground layers trade places.
+        Crop.Children.Insert(0,snow);
+        timerBeat.Tick+=(_,_)=>TimerStep();
+        watchBeat.Tick+=WatchStep;
+        ArmTimer();
+        InitNotes();
+        SensorCard.MouseLeftButtonUp+=(_,_)=>Page(10);
+        for(int i=0;i<Nav.Length;i++)
+        {
+            int k=i;
+            var button=Icon(Nav[i].icon,Nav[i].title,()=>Page(k),24,12.5);
+            Tabs.Children.Add(icons[k]=button);
+        }
+        Commands.Children.Add(micBtn=Icon("\uE720","Микрофон и программы",()=>Page(10),21,12));
+        Commands.Children.Add(camBtn=Icon("\uE722","Устройства",()=>Page(10),21,12));
+        Commands.Children.Add(pinBtn=Icon("\uE718","Закрепить",()=>Pin(!pinned),21,12));
+        Commands.Children.Add(Icon("\uE7A8","Снимок области",Snip,21,12));
+        Commands.Children.Add(Icon("\uE921","Свернуть",ClosePanel,19,11));
+        Commands.Children.Add(Icon("\uE711","Выход",()=>((App)Application.Current).ExitApp(),19,10));
+        for(int i=0;i<4;i++) Beat.Children.Add(new Border {Background=Brushes.White,Width=2,Height=6+i%3*3,CornerRadius=new(1),Margin=new(.8,0,.8,0)});
+        Transport.Children.Add(Icon("\uE8B1","Перемешать",()=>Send("shuffle"),31,14));
+        Transport.Children.Add(likeBtn=Icon("\uEB51","Избранное",Like,31,15));
+        Transport.Children.Add(Icon("\uE892","Назад",()=>Send("back"),54,17));
+        Transport.Children.Add(playBtn=Icon("\uE768","Пауза или воспроизведение",()=>Send("play"),39,16));
+        playBtn.Height=39; playBtn.Foreground=Brushes.Black; playBtn.Background=Brushes.White;
+        Transport.Children.Add(Icon("\uE893","Вперёд",()=>Send("next"),54,17));
+        var sound=Icon("\uE767","Звук · колёсико меняет громкость",()=>Page(10),31,14);
+        sound.PreviewMouseWheel+=Wheel;
+        Transport.Children.Add(sound);
+        Transport.Children.Add(Icon("\uE8FD","Плейлист",()=>Page(11),31,15));
+        Transport.Children.Add(Icon("\uE8EE","Повтор трека",()=>Send("repeat"),31,15));
+        IdleActions.Children.Add(Icon("\uEA8F","Уведомления",()=>Page(9),42,15));
+        IdleActions.Children.Add(Icon("\uEB51","Избранное",()=>Page(11),42,15));
+        IdleActions.Children.Add(Icon("\uE767","Аудиоустройства",()=>Page(10),42,15));
+        IdleActions.Children.Add(Icon("\uE8EF","Инструменты",()=>Page(12),42,15));
+        Timeline.MouseLeftButtonDown+=(_,e)=>Send("seek",e.GetPosition(Timeline).X/Math.Max(1,Timeline.ActualWidth));
+        UsageCard.MouseLeftButtonUp+=(_,_)=>Page(3);
+        Output.MouseLeftButtonUp+=(_,_)=>Page(10); Output.PreviewMouseWheel+=Wheel;
+        Footer.Cursor=Cursors.Hand; Footer.MouseLeftButtonUp+=(_,_)=>{if(tab==5)Page(0);else if(tab!=1)Page(tab>8?0:12);};
+        InitHover();
+        Island.MouseRightButtonUp+=(_,e)=>{e.Handled=true; Expand(true,8);};
+        PreviewKeyDown+=NoteKeys;
+        Peek.MouseLeftButtonUp+=(_,_)=>ClearClip();
+        Notice.MouseLeftButtonUp+=(_,e)=>OpenNotice(e.GetPosition(Notice).X<Notice.ActualWidth-32*Scale);
+        Inline.MouseLeftButtonUp+=(_,_)=>OpenNotice(true);
+        banner.Tick+=(_,_)=>ClearToast();
+        persist.Tick+=(_,_)=>PersistChanges();
+        DragOver+=(_,e)=>{e.Effects=e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled=true; };
+        Drop+=(_,e)=>{ if(e.Data.GetData(DataFormats.FileDrop) is string[] files){App.FileTray.Add(files); Expand(true,4);} };
+        App.Media.MediaUpdated+=OnMusic;
+        App.Notifications.Toast+=n=>Dispatcher.BeginInvoke(()=>Toast(n.App,n.Title,n.Body,"\uEA8F"));
+        App.Discord.MemberJoined+=m=>Dispatcher.BeginInvoke(()=>Toast("Discord",S.Private?"Участник вошёл в канал":m.Name,"Голосовой канал","\uE717"));
+        pulse.Tick+=(_,_)=>Tick();
+        SourceInitialized+=(_,_)=>{ if(!App.Checking) BindKeys(); };
+        if(!App.Checking)
+        {
+            existing=LiveStatus.HasStoreIsland(); Place();
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=OnDisplays;
+            Loaded+=(_,_)=>{Place(); Watch(); WatchClipboard(); Tick(); pulse.Start(); sensorPulse.Start();};
+        }
+        sensorPulse.Tick+=(_,_)=>PollCapture();
+        ApplyLook(); Page(0); UpdateTime(); Compact(true);
+    }
+
+    internal void Expand(bool stay,int index=0)
+    {
+        if(closed || moving)return;
+        landing.Stop();
+        if(hidden){Show();hidden=false;}
+        PauseBanners();
+        Pin(stay); Shape(Form.Open,424,352);
+        if(index!=0 || tab!=0)Page(index);
+        PumpBanners();
+        if(stay && !App.Checking) Activate();
+    }
+    void Pin(bool on)
+    {
+        pinned=on; pinBtn.Content=on?"\uE77A":"\uE718"; pinBtn.Foreground=on?Brushes.White:Gray;
+        pinBtn.ToolTip=on?"Открепить":"Закрепить";
+    }
+    void ClosePanel()
+    {
+        blockHover=Island.IsMouseOver;
+        PauseBanners();
+        Keyboard.ClearFocus();Pin(false);
+        // Keep the actual page on screen as it shrinks. Rebuild Home on the next visit.
+        if(tab==5){LeaveNotes();RefreshNotes();}
+        Compact(false,true);PumpBanners();
+    }
+    void ApplyLook()
+    {
+        string[] colors=["#000000","#10131A","#111D1D","#231429","#201615","#131C29","#101F15","#222222","#06030C"];
+        S.Look=Math.Clamp(S.Look,0,colors.Length-1);
+        SetTints();
+        Island.Background=Paint(colors[S.Look]);
+        Wallpaper.Background=null;
+        if(S.Look==8 || S.Photo.Length>0)
+        {
+            try
+            {
+                var pic=new BitmapImage();pic.BeginInit();
+                pic.UriSource=S.Photo.Length>0?new Uri(S.Photo):new Uri("pack://application:,,,/assets/coast.png");
+                pic.CacheOption=BitmapCacheOption.OnLoad;pic.DecodePixelWidth=1050;pic.EndInit();pic.Freeze();
+                Wallpaper.Background=new ImageBrush(pic){Stretch=Stretch.UniformToFill,Opacity=.48};
+            } catch(Exception) { }
+        }
+    }
+}

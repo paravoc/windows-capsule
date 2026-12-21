@@ -1,0 +1,86 @@
+using System.Text.Json.Serialization;
+
+namespace DynamicIsland.Core;
+
+public class AppSettings : IJsonOnDeserialized
+{
+    public string Language { get; set; } = "ru";
+    public string Theme { get; set; } = "floating"; // floating | attached | glass
+    public bool ShowVisualizer { get; set; } = false;
+    public bool ShowNotifications { get; set; } = false;
+    public bool Private { get; set; } = true;
+    public string Filter { get; set; } = "";
+    public string Note { get; set; } = ""; // Single note in versions up to 1.6.
+    public List<IslandNote> Notes { get; set; } = [];
+    public bool ShowPinnedNote { get; set; } = true;
+    public string ReminderText { get; set; } = "";
+    public DateTime? Reminder { get; set; }
+    public bool TrackUsage { get; set; } = true;
+    public bool FullScreen { get; set; } = true;
+    public bool ShowChanges { get; set; } = true;
+    public bool Snow { get; set; } = true;
+    public bool Animate { get; set; } = true;
+    public bool ShowClipboard { get; set; } = true;
+    public bool PrivateClipboard { get; set; }
+    public bool ShowNames { get; set; } = true;
+    public bool Tint { get; set; } = true;
+    public int MicColor { get; set; }
+    public int MicSymbol { get; set; }
+    public bool Magnetic { get; set; } = true;
+    public double AnchorX { get; set; } = -1;
+    public double AnchorY { get; set; } = -1;
+    public bool Locked { get; set; }
+    public bool Bottom { get; set; }
+    public bool MusicAlerts { get; set; } = true;
+    public bool MonitorDownloads { get; set; }
+    public bool ShowGameFps { get; set; } = true;
+    public int Position { get; set; } = 1;
+    public int Scale { get; set; } = 1;
+    public int Monitor { get; set; }
+    public int Look { get; set; }
+    public int Minutes { get; set; } = 25; // Fallback for settings from 1.3 and earlier.
+    public int? TimerSeconds { get; set; }
+    public int PauseMilliseconds { get; set; }
+    public string Photo { get; set; } = "";
+    public string Day { get; set; } = "";
+    public Dictionary<string,int> Usage { get; set; } = new();
+    public List<string> Programs { get; set; } = new();
+    public List<string> Likes { get; set; } = new();
+    public DateTime QuietUntil { get; set; }
+    public int TimerCount { get; set; }
+    public int Tracks { get; set; }
+    public DateTime? TimerUntil { get; set; }
+    public bool ShowMediaIcon { get; set; } = true;
+    public bool ShowBattery { get; set; } = true;
+
+    // Tabs in the expanded panel (Media is always enabled).
+    public bool ShowViewCalendar { get; set; } = true;
+    public bool ShowViewTray { get; set; } = true;
+    public bool ShowViewBt { get; set; } = true;
+    public bool ShowViewDiscord { get; set; } = true;
+
+    // Credentials for the app created in the Discord Developer Portal.
+    public string DiscordClientId { get; set; } = "";
+    public string DiscordClientSecret { get; set; } = "";
+
+    void IJsonOnDeserialized.OnDeserialized() => MigrateNotes();
+
+    internal void MigrateNotes()
+    {
+        Notes ??= [];
+        Notes.RemoveAll(n => n is null);
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var note in Notes)
+        {
+            note.Text ??= "";
+            if (string.IsNullOrWhiteSpace(note.Id) || !ids.Add(note.Id))
+            {
+                note.Id = Guid.NewGuid().ToString("N");
+                ids.Add(note.Id);
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(Note) && !Notes.Any(n => n.Text == Note))
+            Notes.Add(new IslandNote { Text = Note });
+        Note = "";
+    }
+}

@@ -1,0 +1,107 @@
+using System.Windows;
+using System.Windows.Media;
+
+namespace DynamicIsland.UI;
+
+public partial class TopWindow
+{
+    async Task RevealProof(Action<bool,string> check)
+    {
+        // All coordinates are on a virtual work area outside the user's desktop.
+        var area=new System.Drawing.Rectangle(-24000,-24000,2400,1440);
+        S.AnchorX=S.AnchorY=.5;S.Animate=true;
+        PlaceIn(area,false);
+        Compact(true);UpdateLayout();
+        Point Center()=>Island.PointToScreen(new Point(Island.ActualWidth/2,Island.ActualHeight/2));
+        var center=Center();
+        var initialSnow=snow.SnowTime;
+        HoverAt(true,false);
+        check(form==Form.Open && revealing && !pinned && gripArea.Contains(center),
+            "Hover begins immediately and retains the original grip");
+        check(PanelView.RenderTransformOrigin==new Point(.5,.5) && Capsule.RenderTransformOrigin==new Point(.5,.5),
+            "Panel and clock scale around the same center");
+        var sizes=new List<double>();
+        var widths=new List<double>();
+        bool snowContinuous=true;
+        double drift=0;
+        void Observe(object? sender,EventArgs e)
+        {
+            sizes.Add(Island.Height);
+            widths.Add(Island.Width);
+            snowContinuous&=snow.Playing && snow.SnowTime>=initialSnow;
+            drift=Math.Max(drift,(Center()-center).Length);
+        }
+        async Task Record(int ms)
+        {
+            sizes.Clear();widths.Clear();
+            CompositionTarget.Rendering+=Observe;
+            try {await Task.Delay(ms);}finally{CompositionTarget.Rendering-=Observe;}
+        }
+        static bool SinglePeak(List<double> values)
+        {
+            int peak=values.IndexOf(values.Max());
+            return values.Take(peak+1).SequenceEqual(values.Take(peak+1).Order()) &&
+                values.Skip(peak).SequenceEqual(values.Skip(peak).OrderDescending());
+        }
+        await Record(385);
+        check(sizes.Any(h=>h>34 && h<352) && sizes.Max() is >353 and <357 &&
+            widths.Max() is >425 and <430 && SinglePeak(sizes) && SinglePeak(widths) && drift<3,
+            "One shallow opening rebound around a fixed center");
+        check(!revealing && PanelView.IsVisible && PanelView.Opacity==1 && PanelView.CacheMode==null &&
+            !Capsule.IsVisible && Island.Height==352,"Settled panel releases its temporary cache");
+        check(snowContinuous && snow.SnowTime>initialSnow && snow.RenderSize==Crop.RenderSize &&
+            !snow.IsHitTestVisible && Crop.Children[0]==snow,"Snow keeps falling behind the entire opening panel");
+        Pin(true);LeaveIsland();
+        check(form==Form.Open && !revealing,"Pinned panel stays open on pointer exit");
+        Pin(false);LeaveIsland();
+        check(form==Form.Compact && revealing && !PanelView.IsHitTestVisible,"Pointer exit starts closing immediately");
+        await Record(310);
+        check(sizes.Min() is >33 and <33.9 && widths.Min() is >116 and <119 &&
+            SinglePeak(sizes.Select(v=>-v).ToList()) && SinglePeak(widths.Select(v=>-v).ToList()) &&
+            Island.Height==34 && Island.Width==120 && snowContinuous && drift<3,
+            "Single gentle compression on close, snow and center remain stable");
+        HoverAt(true,false);await Task.Delay(360);LeaveIsland();
+        await Task.Delay(76);
+        var height=Island.Height;
+        var width=Island.Width;
+        var zoom=PanelView.RenderTransform.Value.M11;
+        var opacity=PanelView.Opacity;
+        HoverAt(true,false);
+        check(height>34 && height<352 && form==Form.Open && height==Island.Height && width==Island.Width &&
+            zoom==PanelView.RenderTransform.Value.M11 && opacity==PanelView.Opacity,
+            "Reversal preserves size, scale and opacity");
+        await Task.Delay(55);LeaveIsland();
+        await Task.Delay(320);UpdateLayout();
+        check(!revealing && !PanelView.IsVisible && Capsule.IsVisible && Capsule.Opacity==1 &&
+            Island.Height==34 && (Center()-center).Length<3,"Rapid reversal returns to the original center");
+        blockHover=true;HoverAt(true,false);
+        check(form==Form.Compact,"Manual collapse suppresses accidental re-entry");
+        blockHover=false;HoverAt(false,true);
+        check(form==Form.Compact,"Watch reading remains directly clickable");
+        S.AnchorY=0;S.Magnetic=true;PlaceIn(area,false);UpdateLayout();
+        var top=Island.PointToScreen(new Point());
+        HoverAt(true,false);await Task.Delay(95);UpdateLayout();
+        check(Math.Abs(Island.PointToScreen(new Point()).Y-top.Y)<2 && Math.Abs(Center().X-center.X)<2,
+            "Docked island expands symmetrically along the top edge");
+        LeaveIsland();await Task.Delay(310);
+        foreach(int size in new[]{0,2})
+        {
+            S.Scale=size;Compact(true);UpdateLayout();
+            var before=Island.PointToScreen(new Point());
+            HoverAt(true,false);await Record(380);
+            check(sizes.Max()/Scale is >353 and <357 && !revealing &&
+                Math.Abs(Island.PointToScreen(new Point()).Y-before.Y)<2 && snow.RenderSize==Crop.RenderSize,
+                "Scaled opening stays at the top edge with snow, scale "+size);
+            LeaveIsland();await Record(310);
+            check(sizes.Min()/Scale is >33 and <33.9 && !revealing && snowContinuous &&
+                Math.Abs(Island.ActualHeight-34*Scale)<1 && Math.Abs(Island.ActualWidth-120*Scale)<1,
+                "Scaled rebound settles on the original strip, scale "+size);
+        }
+        S.Scale=1;Compact(true);
+        S.Animate=false;
+        HoverAt(true,false);LeaveIsland();
+        check(form==Form.Compact && !revealing && Island.Height==34 && Capsule.Opacity==1 && !snow.Playing,
+            "Reduced motion opens and closes synchronously");
+        S.Animate=true;
+    }
+}

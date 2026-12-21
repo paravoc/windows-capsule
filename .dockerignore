@@ -1,0 +1,20 @@
+# Send only build inputs, including the portable test sources.
+**
+!global.json
+!DynamicIsland.csproj
+!packages.lock.json
+!LICENSE
+!PresentMon-LICENSE.txt
+!THIRD-PARTY-NOTICES.txt
+!app.manifest
+!App.xaml
+!App.xaml.cs
+!Core/*.cs
+!Languages/*.json
+!Presence/*.cs
+!Themes/*.xaml
+!UI/*.cs
+!UI/*.xaml
+!assets/coast.png
+!tests/PortableChecks/*.cs
+!tests/PortableChecks/*.csproj

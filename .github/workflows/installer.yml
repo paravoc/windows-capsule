@@ -41,8 +41,31 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  draft:
+  startup:
     needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: Windows-Capsule-Setup
+          path: ${{ runner.temp }}
+      - name: Verify the package, startup preferences, upgrades and removal
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'Windows-Capsule-Setup.exe'
+          $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
+          if ((Get-Content "$setup.sha256" -Raw).Trim() -ne "$hash  Windows-Capsule-Setup.exe") { throw 'Checksum mismatch' }
+          ./scripts/Test-InstallerStartup.ps1 -Setup $setup
+
+  draft:
+    needs: [package, startup]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -59,4 +82,10 @@ jobs:
           gh release create "v$VERSION" Windows-Capsule-Setup.exe Windows-Capsule-Setup.exe.sha256 \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "Островок $VERSION" \
-            --notes "Скачайте Windows-Capsule-Setup.exe и откройте его. Примите условия и нажмите «Установить». Приложение запустится автоматически. Установщик включает .NET и сам выбирает x64 или ARM64. Поддерживается Windows 11. Цифровой подписи у сборки нет."
+            --notes "**[Скачать для Windows 11 · x64 и ARM64](https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Windows-Capsule-Setup.exe)**
+
+          Открой скачанный файл, прими условия и нажми **Установить**. Островок откроется сразу. При первой установке он добавится в автозагрузку текущего пользователя. Отключить её можно в **Опции → Экран → Запускать при входе в Windows**.
+
+          Перед обновлением закрой Островок через значок в трее. Настройки автозапуска и заметки сохранятся. Если раньше в автозагрузке была переносная версия, при следующем входе запустится установленная.
+
+          Установщик включает .NET и сам выбирает архитектуру. Цифровой подписи у сборки нет. [Контрольная сумма SHA-256](https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Windows-Capsule-Setup.exe.sha256)"

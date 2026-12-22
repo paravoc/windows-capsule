@@ -13,7 +13,7 @@
     <AssemblyName>DynamicIsland</AssemblyName>
     <Product>Островок</Product>
     <Copyright>© 2026 kadrxy. Изменения © 2026 paravoc</Copyright>
-    <Version>1.8.3</Version>
+    <Version>1.8.4</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <SelfContained>false</SelfContained>

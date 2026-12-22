@@ -11,13 +11,13 @@
 
 [Setup]
 AppId={#CapsuleId}
-AppName=Островок
+AppName=Прилив
 AppVersion={#AppVersion}
 AppPublisher=paravoc
 AppPublisherURL=https://github.com/paravoc/windows-capsule
 AppCopyright=© 2026 kadrxy. Изменения © 2026 paravoc
 DefaultDirName={localappdata}\Programs\WindowsCapsule
-DefaultGroupName=Островок
+DefaultGroupName=Прилив
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible or arm64
 ArchitecturesInstallIn64BitMode=x64compatible or arm64
@@ -50,17 +50,32 @@ Source: "{#BuildRoot}\win-arm64\*"; DestDir: "{app}"; Flags: ignoreversion recur
 Source: "Terms.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\Островок"; Filename: "{app}\DynamicIsland.exe"; WorkingDir: "{app}"
+Name: "{userprograms}\Прилив"; Filename: "{app}\DynamicIsland.exe"; WorkingDir: "{app}"
+
+[InstallDelete]
+Type: files; Name: "{userprograms}\Островок.lnk"; Check: HasPreviousCapsuleInstall
 
 [Registry]
+Root: HKCU; Subkey: "Software\paravoc\WindowsCapsule"; ValueType: string; ValueName: "AcceptedInstall"; ValueData: "{app}"; Flags: uninsdeletevalue uninsdeletekeyifempty; Check: not WizardSilent
 Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "{#StartupName}"; ValueData: """{app}\DynamicIsland.exe"""; Check: RegisterStartup
 
 [Run]
 Filename: "{app}\DynamicIsland.exe"; WorkingDir: "{app}"; Flags: nowait skipifsilent
+Filename: "{app}\DynamicIsland.exe"; WorkingDir: "{app}"; Flags: nowait; Check: RestartAfterUpdate
 
 [Code]
 var
   FirstInstall: Boolean;
+
+function HasPreviousCapsuleInstall: Boolean;
+begin
+  Result := not FirstInstall;
+end;
+
+function RestartAfterUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:CAPSULEUPDATE|0}') = '1');
+end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin

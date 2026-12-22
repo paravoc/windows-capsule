@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -41,17 +42,27 @@ public partial class TopWindow
     void Shape(Form next,double w,double h,bool snap=false)
     {
         var previous=form;
-        bool change=next!=previous;
+        bool newLayout=next==Form.Compact && shownSide!=SideDocked;
+        bool change=next!=previous || newLayout;
+        if(next==Form.Compact)shownSide=SideDocked;
         form=next;
+        if(change)
+        {
+            UpdateContour();
+            if(previous==Form.Open)StopMixer();
+            WatchOutsideClicks(next==Form.Open);
+            if(next==Form.Open)PlayOpeningSound();
+        }
         SyncPinCycle();
         DisplaySnow();
-        var view=next==Form.Open?PanelView:next==Form.Toast?Notice:next==Form.Peek?Peek:Capsule;
+        var view=next==Form.Open?PanelView:next==Form.Toast?Notice:next==Form.Peek?Peek:CompactLayer;
+        if(newLayout && revealing)StopReveal();
         if(next!=Form.Compact) {view.Width=w*Scale;view.Height=h*Scale;}
         if(revealing && (!Motion || hidden))snap=true;
-        if(revealing && !change && !snap && revealHeight==h*Scale)
+        if(revealing && !change && !snap)
         {
             // A timer or a new microphone sample may resize the returning capsule.
-            if(revealWidth!=w*Scale)RevealPanel(w*Scale,h*Scale);
+            if(revealWidth!=w*Scale || revealHeight!=h*Scale)RevealPanel(w*Scale,h*Scale);
             return;
         }
         if(revealing)StopReveal();
@@ -65,7 +76,7 @@ public partial class TopWindow
         Tween(Island,WidthProperty,w*Scale,ms,snap,!moving);
         Tween(Island,HeightProperty,h*Scale,ms,snap,next!=Form.Compact);
         if(!change && !snap)return;
-        foreach(var layer in new[]{PanelView,Notice,Peek,Capsule})
+        foreach(var layer in new[]{PanelView,Notice,Peek,Capsule,SideCapsule})
         {
             bool selected=layer==view;
             layer.IsHitTestVisible=selected;
@@ -115,18 +126,23 @@ public partial class TopWindow
     System.Drawing.Rectangle workArea;
     double dockLeft,dockTop;
     int sideX,sideY;
+    bool shownSide;
+    bool SideDocked=>S.VerticalDock && sideX!=0 && !Miniature;
+    Viewbox CompactLayer=>shownSide?SideCapsule:Capsule;
+    double compactWidth=120,compactHeight=34;
     const int FoldMs=185;
     readonly System.Windows.Threading.DispatcherTimer landing=Every(300);
     bool Miniature=>moving || landing.IsEnabled;
-    bool fromStrip,fromNote,fromWatch;
+    bool fromStrip,fromNote,fromWatch,fromTelegram;
     void InitMotion()
     {
-        Island.RenderTransform=new TransformGroup{Children={stretch,offset,foldShift,coast}};
+        Island.RenderTransform=new TransformGroup{Children={stretch,offset,foldShift,coast,nudge}};
         Island.RenderTransformOrigin=new Point(.5,.5);
         Time.RenderTransformOrigin=new Point(.5,.5);
         Time.RenderTransform=new TransformGroup{Children={clockTilt,clockShift}};
         landing.Tick+=(_,_)=>RestoreAfterDrop();
         Strip.MouseLeftButtonDown+=StartDrag;
+        SideStrip.MouseLeftButtonDown+=StartDrag;
         HeaderHandle.MouseLeftButtonDown+=StartDrag;
         ClockHandle.MouseLeftButtonDown+=StartDrag;
         Island.PreviewMouseMove+=DragPill;
@@ -161,7 +177,8 @@ public partial class TopWindow
         var width=work.Width/sx;var height=work.Height/sy;
         bool free=S.AnchorX>=0;
         sideX=free && S.Magnetic?(x==0?-1:x==1?1:0):0;
-        sideY=free && S.Magnetic?(y==0?-1:y==1?1:0):0;
+        // The default top placement and magnetic top stops share the same screen edge.
+        sideY=y==0 && (!free || S.Magnetic)?-1:free && S.Magnetic && y==1?1:0;
         double gapX=sideX==0?8:0,gapY=sideY==0?5:0;
         if(existing && S.Monitor==0 && Math.Abs(x-.5)*width<222 && y*height<58)
         { gapY=50; sideY=0; }
@@ -210,10 +227,16 @@ public partial class TopWindow
         SetLocation(glide);
         double r=Math.Min(29*Scale,h/2);
         // Flush edges flatten only where the capsule touches a screen edge.
-        double R(int x,int y)=>!moving && (sideX==x || sideY==y)?(sideX==x && sideY==y?0:Math.Min(8,r)):r;
+        double R(int x,int y)
+        {
+            if(moving)return r;
+            if(y==-1 && sideY==-1)return 0;
+            if(sideX==x || sideY==y)return sideX==x && sideY==y?0:Math.Min(8,r);
+            return r;
+        }
         var tl=R(-1,-1);var tr=R(1,-1);var br=R(1,1);var bl=R(-1,1);
         Island.CornerRadius=new CornerRadius(tl,tr,br,bl);
-        if(tl==tr && tr==br && br==bl){Crop.Clip=new RectangleGeometry(new Rect(0,0,w,h),tl,tl);return;}
+        if(tl==tr && tr==br && br==bl){SetContour(new RectangleGeometry(new Rect(0,0,w,h),tl,tl));return;}
         var clip=new StreamGeometry();
         using(var path=clip.Open())
         {
@@ -228,13 +251,15 @@ public partial class TopWindow
             Curve(bl,new Point(bl,h),new Point(0,h-bl));
             Curve(tl,new Point(0,tl),new Point(tl,0));
         }
-        clip.Freeze();Crop.Clip=clip;
+        clip.Freeze();SetContour(clip);
     }
     void StartDrag(object sender,MouseButtonEventArgs e)
     {
-        fromStrip=sender==Strip;
-        fromNote=fromStrip && lastMode=="note" && Activity.IsMouseOver;
-        fromWatch=fromStrip && WatchChip.IsMouseOver;
+        fromStrip=sender==Strip || sender==SideStrip;
+        fromNote=fromStrip && lastMode=="note" && (Activity.IsMouseOver || SideActivity.IsMouseOver);
+        fromTelegram=fromStrip && (TelegramChip.IsMouseOver || SideTelegram.IsMouseOver);
+        fromExtra=fromStrip && (ExtraHost.IsMouseOver || SideExtra.IsMouseOver)?extraPage:-1;
+        fromWatch=fromStrip && (WatchChip.IsMouseOver || SideWatch.IsMouseOver);
         origin=PointToScreen(e.GetPosition(this));
         if(!Island.CaptureMouse()){origin=null;return;}
         e.Handled=true;
@@ -319,7 +344,9 @@ public partial class TopWindow
     }
     void OpenStripItem()
     {
-        if(fromNote && compactNote!=null)OpenNote(compactNote);
+        if(fromTelegram)OpenTelegram();
+        else if(fromExtra>=0)Expand(true,fromExtra);
+        else if(fromNote && compactNote!=null)OpenNote(compactNote);
         else Expand(true,fromWatch?14:0);
     }
     void EndDrag(System.Drawing.Rectangle? work=null)

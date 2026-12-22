@@ -25,7 +25,7 @@ public partial class TopWindow
         bool enable=!(S.ShowGameFps && (manualGame==pid || status.GamePid==pid && gameFps>0));
         if(enable){manualGame=pid;excludedGame=0;S.ShowGameFps=true;}
         else{manualGame=0;excludedGame=pid;}
-        gameFps=null;
+        gameFps=null;ClearHud();
         Change();Compact();
         Toast("Игра",enable?"FPS для текущего окна":"Счётчик FPS выключен","","\uE7FC",1250);
     }
@@ -58,17 +58,20 @@ public partial class TopWindow
         ShowNoteFooter();
         Song.Text=song.Title;Artist.Text=string.IsNullOrWhiteSpace(song.Artist)?song.Aumid:song.Artist+" · "+song.Aumid.Split('!')[0].Replace(".exe","");
         playBtn.Content=song.Playing?"\uE769":"\uE768";
-        if(album!=id || showingArt!=(song.Art!=null))
+        if(album!=id || !ReferenceEquals(artwork,song.Art))
         {
-            album=id;showingArt=song.Art!=null;
+            album=id;artwork=song.Art;
             ImageSource? src=null;
             if(song.Art!=null)try{
                 using var buffer=new MemoryStream(song.Art);
                 var pic=new BitmapImage();pic.BeginInit();pic.CacheOption=BitmapCacheOption.OnLoad;
                 pic.DecodePixelWidth=160;pic.StreamSource=buffer;pic.EndInit();pic.Freeze();src=pic;
             }catch(Exception){}
+            showingArt=src!=null;
             Cover.Background=src==null?(S.Tint?MusicBrush:Paint("#222225")):new ImageBrush(src){Stretch=Stretch.UniformToFill};
             CoverNote.Visibility=src==null?Visible:Collapsed;
+            albumColor=showingArt?AlbumColorExtractor.Extract(song.Art!):null;
+            ApplyAlbum();
         }
         likeBtn.Foreground=S.Likes.Contains(id)?Paint("#F46982"):Gray;
         DrawPosition();Compact();
@@ -132,13 +135,18 @@ public partial class TopWindow
         try
         {
             UpdateTime();
-            var metrics=form==Form.Open && tab==6;
-            var enabled=S.ShowGameFps;
+            PollDevices();
+            PollSteam();
+            PollTorrent();
+            PollWeather();
+            RemindTelegram(DateTimeOffset.Now);
+            var metrics=(form==Form.Open && tab==6) || Detached(CpuPart);
+            bool enabled=S.ShowGameFps,pingEnabled=S.ShowGamePing;
             uint manual=manualGame,excluded=excludedGame;
-            var sample=await Task.Run(()=>monitor.Read(metrics,enabled,manual));
-            bool Obsolete()=>closed || enabled!=S.ShowGameFps || manual!=manualGame || excluded!=excludedGame;
+            var sample=await Task.Run(()=>monitor.Read(metrics,enabled || pingEnabled,manual,pingEnabled));
+            bool Obsolete()=>closed || enabled!=S.ShowGameFps || pingEnabled!=S.ShowGamePing || manual!=manualGame || excluded!=excludedGame;
             if(Obsolete())return;
-            if(excluded!=0 && sample.GamePid==excluded)sample=sample with{GamePid=0,ReportedFps=null};
+            if(excluded!=0 && sample.GamePid==excluded)sample=sample with{GamePid=0,ReportedFps=null,ReportedPing=null};
             if(tickNo++%16==0)
             {
                 bool other=LiveStatus.HasStoreIsland();
@@ -154,7 +162,7 @@ public partial class TopWindow
             // Recover visibility before waiting for a frame provider to warm up.
             if(sample.GamePid!=0 && host!=null && !hidden)
                 GameOverlay.EnsureAbove(host.Handle,sample.GamePid);
-            var fps=await Task.Run(()=>frames.Sample(sample));
+            var fps=await Task.Run(()=>enabled?frames.Sample(sample):frames.Sample(0));
             if(Obsolete())return;
             gameFps=fps;
             if(captureReady)sample=sample with {Mic=status.Mic,Camera=status.Camera,Capture=status.Capture};
@@ -173,6 +181,10 @@ public partial class TopWindow
     void ApplySample(Readout next)
     {
         var now=DateTime.Now;
+        if(primed && S.ShowChanges && S.LiquidVolume && !Quiet && !hidden && !Miniature && !App.Checking &&
+            Environment.TickCount64-lastVolumeEvent>625 && next.Volume>=0 && status.Volume>=0 && next.Speakers==status.Speakers &&
+            (next.Volume!=status.Volume || next.Silent!=status.Silent))
+            VolumeChanged(next.Volume,next.Silent);
         if(primed && S.ShowChanges && form==Form.Compact && !next.Mic && !next.Camera && !App.Checking)
         {
             if(status.Power!=next.Power && next.Battery>=0)
@@ -180,13 +192,15 @@ public partial class TopWindow
             else if(next.Battery>=0 && next.Battery<=20 && status.Battery>20 && !next.Power)
                 Toast("Батарея","Пора подключить зарядку",next.Battery+"%","\uEBA0",4200,true);
             else if(next.Speakers!=status.Speakers && next.Speakers.Length>0) Toast("Звук",next.Speakers,"Устройство вывода","\uE7F5");
-            else if(next.Silent!=status.Silent || next.Volume!=status.Volume) Toast("Громкость",next.Silent?"Звук выключен":next.Volume+"%","", "\uE767",1300);
+            else if(!S.LiquidVolume && (next.Silent!=status.Silent || next.Volume!=status.Volume)) Toast("Громкость",next.Silent?"Звук выключен":next.Volume+"%","", "\uE767",1300);
             else if(next.Caps!=status.Caps) Toast("Клавиатура",next.Caps?"Caps Lock включён":"Caps Lock выключен","","\uE765",1250);
             else if(next.Layout!=status.Layout && next.Layout.Length>0 && status.Layout.Length>0) Toast("Раскладка",next.Layout,"","\uE765",1150);
             else if(next.Drives.Except(status.Drives).FirstOrDefault() is string added)Toast("Накопитель","Подключён диск "+added,"","\uE88E");
             else if(status.Drives.Except(next.Drives).FirstOrDefault() is string removed)Toast("Накопитель","Отключён диск "+removed,"","\uE88E");
         }
         primed=true;status=next;
+        ReadHud(next);
+        SyncSatellites();
         RefreshCapture();
         DownloadRate.Text=$"↓ {next.Download:F1} МБ/с";
         Ram.Text=$"ОЗУ {next.Ram}%";
@@ -261,6 +275,8 @@ public partial class TopWindow
         KeyBind(0x20,()=>{if(form==Form.Open)ClosePanel();else Expand(true);});
         KeyBind('I',()=>{if(form==Form.Open)ClosePanel();else Expand(true);});
         KeyBind('F',ChooseGame);
+        KeyBind('P',SelectPing);
+        KeyBind('G',()=>OpenTelegram());
         KeyBind('T',ToggleTimer); KeyBind('M',MuteMic);KeyBind('K',()=>Expand(true,12));
         KeyBind('X',Snip);KeyBind('Q',()=>((App)Application.Current).ExitApp());
     }
@@ -271,6 +287,19 @@ public partial class TopWindow
     internal void Finish()
     {
         closed=true;
+        pickPing?.Close();
+        StopSatellites();
+        StopMixer();
+        StopDevices();
+        StopWidgets();
+        hoverSeam.Stop();
+        WatchOutsideClicks(false);
+        openSound?.Dispose();
+        updateTimer.Stop();
+        updater.Cancel();
+        App.Notifications.Toast-=ReceiveNotification;
+        telegramDirect?.Shutdown();
+        telegram.Clear();
         landing.Stop();StopInertia();StopReveal();
         snow.Set(false,false,Scale,false);
         foreach(var t in new[]{pulse,banner,persist,musicFrames,timerBeat,watchBeat,pinBeat})t.Stop();

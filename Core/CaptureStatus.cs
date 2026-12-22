@@ -262,7 +262,7 @@ internal sealed partial class LiveStatus
             disposed = true;
             foreach (var watch in watches.Values) Release(watch.Control);
             watches.Clear();
-            speakers?.Dispose();communication?.Dispose();
+            UnwatchOutput();speakers?.Dispose();communication?.Dispose();
             DropInputs();
         }
     }

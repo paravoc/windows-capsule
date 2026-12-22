@@ -67,7 +67,7 @@ public partial class TopWindow
         OnMusic(new MediaInfo());ClosePanel();Compact(true);
         check(Mic.IsVisible && ActivityText.Text=="Handy","Mic has priority");
         ApplyCapture(CaptureStatus.Empty);Compact(true);snap("compact");
-        check(lastMode=="note" && ActivityText.Text==first.Title && Title=="Dynamic Island","Only a pinned title on the island");
+        check(lastMode=="note" && ActivityText.Text==first.Title && Title=="Прилив","Only a pinned title on the island");
         S.ShowPinnedNote=false;RefreshNotes();Compact(true);
         check(ActivityText.Text=="","Capsule notes can be disabled");
         S.ShowPinnedNote=true;RefreshNotes();gameFps=60;ApplySample(idle with{GamePid=1});Compact(true);

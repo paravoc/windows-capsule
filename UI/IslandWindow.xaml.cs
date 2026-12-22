@@ -23,7 +23,6 @@ public partial class IslandWindow : Window
     private const double PillH = 40;
     private const double PillIdleW = 170;
     private const double PillMediaW = 300;
-    private const int DiscordMaxShown = 11;
     private const double ExpW = 520, ExpH = 238;
     private const double NotifW = 420, NotifH = 100;
 
@@ -31,7 +30,6 @@ public partial class IslandWindow : Window
     private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
     private readonly DispatcherTimer _leaveTimer = new() { Interval = TimeSpan.FromMilliseconds(220) };
     private readonly DispatcherTimer _notifTimer = new() { Interval = TimeSpan.FromMilliseconds(4600) };
-    private readonly DispatcherTimer _pillFlashTimer = new() { Interval = TimeSpan.FromSeconds(4) };
 
     private MediaInfo _media = new();
     private readonly Random _rng = new();
@@ -43,8 +41,6 @@ public partial class IslandWindow : Window
     private DateTime _lastFft = DateTime.MinValue;
     private int _lastShownSec = -1;
     private bool _pillWide;
-    private DiscordMember? _discordSpeaker;
-    private bool _pillFlashActive;
 
     // DynamicWin-style view pager: Media / Calendar / File Tray / Bluetooth.
     private Grid[] _views = null!;
@@ -61,8 +57,8 @@ public partial class IslandWindow : Window
     public IslandWindow()
     {
         InitializeComponent();
-        _views = new[] { ViewMedia, ViewCalendar, ViewTray, ViewBt, ViewDiscord };
-        _viewKeys = new[] { "view.media", "view.calendar", "view.tray", "view.bt", "view.discord" };
+        _views = new[] { ViewMedia, ViewCalendar, ViewTray, ViewBt };
+        _viewKeys = new[] { "view.media", "view.calendar", "view.tray", "view.bt" };
         foreach (var v in _views) v.RenderTransform = new TranslateTransform();
 
         BuildBars();
@@ -77,7 +73,6 @@ public partial class IslandWindow : Window
             SetState(Island.IsMouseOver ? IslandState.Expanded : IslandState.Pill);
         };
         _btTimer.Tick += async (_, _) => { if (_viewIndex == 3 && _state == IslandState.Expanded) await RefreshBtAsync(); };
-        _pillFlashTimer.Tick += (_, _) => { _pillFlashTimer.Stop(); _pillFlashActive = false; RefreshPill(); };
 
         CompositionTarget.Rendering += (_, _) => OnFrame();
 
@@ -92,8 +87,6 @@ public partial class IslandWindow : Window
         App.Theme.Changed += () => Dispatcher.Invoke(() => ApplyState(false));
         App.Loc.Changed += () => Dispatcher.Invoke(ApplyTexts);
         App.FileTray.Changed += () => Dispatcher.Invoke(RefreshTray);
-        App.Discord.Changed += () => Dispatcher.Invoke(OnDiscordChanged);
-        App.Discord.MemberJoined += m => Dispatcher.Invoke(() => OnDiscordMemberJoined(m));
 
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.Invoke(PositionWindow);
 
@@ -161,7 +154,6 @@ public partial class IslandWindow : Window
         _state = s;
 
         // On every pill-to-panel transition, choose the most relevant tab again:
-        // Media while playing; otherwise Discord when the user is in a voice channel.
         if (s == IslandState.Expanded && old == IslandState.Pill)
         {
             var target = ComputeDefaultView();
@@ -176,7 +168,6 @@ public partial class IslandWindow : Window
     private int ComputeDefaultView()
     {
         if (_media.Active) return 0; // Media is active.
-        if (App.Discord.State.InChannel && App.Settings.Current.ShowViewDiscord) return 4; // In a voice channel.
         return 0;
     }
 
@@ -248,7 +239,6 @@ public partial class IslandWindow : Window
         if (s.ShowViewCalendar) list.Add(1);
         if (s.ShowViewTray) list.Add(2);
         if (s.ShowViewBt) list.Add(3);
-        if (s.ShowViewDiscord) list.Add(4);
         return list;
     }
 
@@ -317,7 +307,6 @@ public partial class IslandWindow : Window
         {
             case 1: BuildCalendar(); break;
             case 3: await RefreshBtAsync(); _btTimer.Start(); break;
-            case 4: RefreshDiscordView(); break;
         }
         if (_viewIndex != 3) _btTimer.Stop();
     }
@@ -461,113 +450,17 @@ public partial class IslandWindow : Window
         RefreshPill();
     }
 
-    /// <summary>Renders the pill's right side in priority order: temporary Discord flash,
-    /// active Discord speaker, persistent channel badge, media bars/title, then idle dot.</summary>
     private void RefreshPill()
     {
-        if (_pillFlashActive) return; // Do not replace an active flash.
+        bool active = _media.Active;
+        PillBarsPanel.Visibility = active && App.Settings.Current.ShowVisualizer ? Visibility.Visible : Visibility.Collapsed;
+        PillDot.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+        PillTitle.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        PillTitle.Text = string.IsNullOrWhiteSpace(_media.Artist) ? _media.Title : $"{_media.Title} — {_media.Artist}";
 
-        var discord = App.Discord.State;
-        _discordSpeaker = discord.Members.FirstOrDefault(m => m.Speaking);
-
-        // Local mic/headphone state on the left, shown only in a voice channel.
-        var self = App.Discord.SelfMember;
-        if (self is { Deafened: true })
-        {
-            PillMuteIcon.Visibility = Visibility.Visible;
-            PillMuteIcon.ToolTip = App.Loc.T("discord.deafened");
-        }
-        else if (self is { Muted: true })
-        {
-            PillMuteIcon.Visibility = Visibility.Visible;
-            PillMuteIcon.ToolTip = App.Loc.T("discord.muted");
-        }
-        else
-        {
-            PillMuteIcon.Visibility = Visibility.Collapsed;
-        }
-
-        var showSpeaker = _discordSpeaker != null;
-        var showIdleChannel = !showSpeaker && discord.InChannel;
-        var showBars = !showSpeaker && !showIdleChannel && _media.Active && App.Settings.Current.ShowVisualizer;
-        var showDot = !showSpeaker && !showIdleChannel && !_media.Active;
-
-        PillDiscordAvatar.Visibility = showSpeaker ? Visibility.Visible : Visibility.Collapsed;
-        PillDiscordLogo.Visibility = showIdleChannel ? Visibility.Visible : Visibility.Collapsed;
-        PillBarsPanel.Visibility = showBars ? Visibility.Visible : Visibility.Collapsed;
-        PillDot.Visibility = showDot ? Visibility.Visible : Visibility.Collapsed;
-
-        if (showSpeaker)
-        {
-            PillTitle.Visibility = Visibility.Visible;
-            PillTitle.Text = _discordSpeaker!.Name;
-            if (_discordSpeaker.AvatarUrl != null)
-            {
-                var cached = AvatarCache.TryGet(_discordSpeaker.AvatarUrl);
-                if (cached != null) PillDiscordBrush.ImageSource = cached;
-                else LoadPillAvatarAsync(_discordSpeaker.AvatarUrl);
-            }
-        }
-        else if (showIdleChannel)
-        {
-            PillTitle.Visibility = Visibility.Visible;
-            PillTitle.Text = discord.ChannelName;
-        }
-        else if (_media.Active)
-        {
-            PillTitle.Visibility = Visibility.Visible;
-            PillTitle.Text = string.IsNullOrWhiteSpace(_media.Artist) ? _media.Title : $"{_media.Title} — {_media.Artist}";
-        }
-        else
-        {
-            PillTitle.Visibility = Visibility.Collapsed;
-        }
-
-        var wide = showSpeaker || showIdleChannel || _media.Active;
-        if (wide != _pillWide)
-        {
-            _pillWide = wide;
-            if (_state == IslandState.Pill) ApplyState(true);
-        }
-    }
-
-    private async void LoadPillAvatarAsync(string url)
-    {
-        var img = await AvatarCache.LoadAsync(url);
-        if (img != null && _discordSpeaker?.AvatarUrl == url)
-            PillDiscordBrush.ImageSource = img;
-    }
-
-    /// <summary>Temporarily highlights the pill with an icon and text for about four
-    /// seconds after a Discord join or notification, then restores its regular state.</summary>
-    private void FlashPill(ImageSource? icon, string text)
-    {
-        _pillFlashActive = true;
-
-        var hasIcon = icon != null;
-        PillDiscordAvatar.Visibility = hasIcon ? Visibility.Visible : Visibility.Collapsed;
-        PillDiscordLogo.Visibility = hasIcon ? Visibility.Collapsed : Visibility.Visible;
-        PillBarsPanel.Visibility = Visibility.Collapsed;
-        PillDot.Visibility = Visibility.Collapsed;
-        PillTitle.Visibility = Visibility.Visible;
-        PillTitle.Text = text;
-        if (hasIcon) PillDiscordBrush.ImageSource = icon;
-
-        if (!_pillWide)
-        {
-            _pillWide = true;
-            if (_state == IslandState.Pill) ApplyState(true);
-        }
-
-        _pillFlashTimer.Stop();
-        _pillFlashTimer.Start();
-    }
-
-    private async void OnDiscordMemberJoined(DiscordMember m)
-    {
-        ImageSource? icon = m.AvatarUrl != null ? AvatarCache.TryGet(m.AvatarUrl) : null;
-        if (icon == null && m.AvatarUrl != null) icon = await AvatarCache.LoadAsync(m.AvatarUrl);
-        FlashPill(icon, string.Format(App.Loc.T("discord.joined"), m.Name));
+        if (active == _pillWide) return;
+        _pillWide = active;
+        if (_state == IslandState.Pill) ApplyState(true);
     }
 
     private static BitmapImage? ToImage(byte[] bytes)
@@ -897,138 +790,11 @@ public partial class IslandWindow : Window
         }
     }
 
-    // ---------- Discord ----------
-
-    private void OnDiscordChanged()
-    {
-        RefreshPill();
-        if (_viewIndex == 4) RefreshDiscordView();
-    }
-
-    private void RefreshDiscordView()
-    {
-        DiscordPanel.Children.Clear();
-        var state = App.Discord.State;
-
-        DiscordChannelHeader.Visibility = state.InChannel ? Visibility.Visible : Visibility.Collapsed;
-        DiscordChannelName.Text = state.ChannelName;
-        DiscordGuildName.Text = string.IsNullOrEmpty(state.GuildName) ? "" : $" • {state.GuildName}";
-
-        DiscordEmptyText.Text = App.Loc.T("discord.empty");
-        DiscordEmptyText.Visibility = (state.InChannel && state.Members.Count > 0)
-            ? Visibility.Collapsed : Visibility.Visible;
-
-        var shown = state.Members.Take(DiscordMaxShown).ToList();
-        foreach (var m in shown)
-            DiscordPanel.Children.Add(BuildDiscordTile(m));
-
-        var overflow = state.Members.Count - shown.Count;
-        if (overflow > 0)
-            DiscordPanel.Children.Add(BuildDiscordOverflowTile(overflow));
-    }
-
-    private FrameworkElement BuildDiscordTile(DiscordMember m)
-    {
-        var panel = new StackPanel { Width = 58, Margin = new Thickness(4), ToolTip = m.Name };
-
-        var ringColor = m.Speaking ? Color.FromRgb(0x34, 0xC7, 0x59) : Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF);
-        var fallback = new Border
-        {
-            Width = 38, Height = 38, CornerRadius = new CornerRadius(19),
-            Background = new SolidColorBrush(Color.FromRgb(0x5A, 0x5A, 0x5E)),
-            Child = new TextBlock
-            {
-                Text = m.Name.Length > 0 ? m.Name[..1].ToUpperInvariant() : "?",
-                FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Brushes.White,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            }
-        };
-
-        var brush = new ImageBrush { Stretch = Stretch.UniformToFill };
-        var ellipse = new Ellipse { Width = 38, Height = 38, Fill = brush };
-
-        var inner = new Grid { Width = 38, Height = 38 };
-        inner.Children.Add(fallback);
-        inner.Children.Add(ellipse);
-
-        var avatarBorder = new Border
-        {
-            Width = 44, Height = 44, CornerRadius = new CornerRadius(22),
-            BorderBrush = new SolidColorBrush(ringColor),
-            BorderThickness = new Thickness(m.Speaking ? 2.5 : 1.5),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Child = inner
-        };
-
-        if (m.AvatarUrl != null)
-        {
-            var cached = AvatarCache.TryGet(m.AvatarUrl);
-            if (cached != null) { brush.ImageSource = cached; fallback.Visibility = Visibility.Collapsed; }
-            else LoadDiscordTileAvatarAsync(m.AvatarUrl, brush, fallback);
-        }
-
-        panel.Children.Add(avatarBorder);
-        panel.Children.Add(new TextBlock
-        {
-            Text = m.Name,
-            FontSize = 9.5,
-            Foreground = Brushes.White,
-            Opacity = m.Muted || m.Deafened ? 0.5 : 0.85,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 4, 0, 0)
-        });
-
-        return panel;
-    }
-
-    private async void LoadDiscordTileAvatarAsync(string url, ImageBrush brush, Border fallback)
-    {
-        var img = await AvatarCache.LoadAsync(url);
-        if (img == null) return;
-        brush.ImageSource = img;
-        fallback.Visibility = Visibility.Collapsed;
-    }
-
-    private FrameworkElement BuildDiscordOverflowTile(int count)
-    {
-        var panel = new StackPanel { Width = 58, Margin = new Thickness(4) };
-        panel.Children.Add(new Border
-        {
-            Width = 44, Height = 44, CornerRadius = new CornerRadius(22),
-            Background = new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Child = new TextBlock
-            {
-                Text = "+" + count, FontSize = 14, FontWeight = FontWeights.Bold, Foreground = Brushes.White,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            }
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = App.Loc.T("discord.more"),
-            FontSize = 9.5, Foreground = Brushes.White, Opacity = 0.7,
-            TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0)
-        });
-        return panel;
-    }
-
     // ---------- Notifications ----------
 
     private void ShowToast(ToastInfo t)
     {
-        AppLog.Write($"Bildirim alındı: App='{t.App}' Title='{t.Title}'");
         if (!App.Settings.Current.ShowNotifications) return;
-
-        // Keep Discord mentions/DMs out of the large card and show a short pill flash instead.
-        // Contains also matches variants such as Discord PTB and Canary.
-        if (t.App.Contains("discord", StringComparison.OrdinalIgnoreCase))
-        {
-            var icon = AppIconResolver.Resolve("Discord");
-            var text = !string.IsNullOrWhiteSpace(t.Title) ? t.Title : t.Body;
-            if (!string.IsNullOrWhiteSpace(text)) FlashPill(icon, text);
-            return;
-        }
 
         NotifAppName.Text = t.App.ToUpper(App.Loc.Culture);
         NotifTime.Text = App.Loc.T("notif.now");
@@ -1061,7 +827,6 @@ public partial class IslandWindow : Window
         UpdateViewHeader();
         BuildCalendar();
         UpdateClock();
-        if (_viewIndex == 4) RefreshDiscordView();
     }
 
     private void StartDotPulse()

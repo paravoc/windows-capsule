@@ -258,8 +258,9 @@ public partial class TopWindow
         origin=At(180,7);
         MoveToPointer(new Point(work.Right-3,work.Top+4));EndDrag(work);
         await Task.Delay(680);UpdateLayout();
-        check(form==Form.Compact && !moving && !Miniature && !pinned && MiniTimer.IsVisible && S.TimerUntil==until,
-            "Fast drop from timer restores live countdown");
+        check(form==Form.Compact && !moving && !Miniature && !pinned && SideCapsule.IsVisible &&
+            SideTimer.IsVisible && SideActivity.Text==TimerText && S.TimerUntil==until,
+            "Fast drop into a corner restores live countdown on the vertical capsule");
         check((At(Island.ActualWidth,0)-new Point(work.Right,work.Top)).Length<3
             && Island.CornerRadius.TopRight==0,"Fast drop into upper-right corner");
         origin=Center();MoveToPointer(origin.Value+Move(-220,100));
@@ -304,7 +305,12 @@ public partial class TopWindow
                 var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));
                 using var output=File.Create(Path.Combine(dir,label+".png"));enc.Save(output);
             }
-            if(mode=="--verify-notes")
+            if(mode=="--verify" && Environment.GetEnvironmentVariable("PRILIV_REEL") is "full" or "proof")
+            {
+                await w.RenderReel(dir);
+                Check(true,"Rendered the local presentation from the WPF controls");
+            }
+            else if(mode=="--verify-notes")
             {
                 VerifyNoteStorage(Check);
                 await w.NoteProof(Check,Snap);
@@ -313,7 +319,7 @@ public partial class TopWindow
             }
             else if(mode=="--verify-drag")
             {
-                await w.RevealProof(Check);
+                await w.RevealProof(Check,Snap);
                 await w.DragProof(dir,Check);
             }
             else if(mode=="--verify-winter")
@@ -379,13 +385,14 @@ public partial class TopWindow
             }
             else if(mode=="--verify-toast")
             {
-                S.Filter="PowerShell";S.Private=true;
+                S.Filter="PowerShell";S.Private=false;S.ShowNotifications=true;
                 var access=Windows.UI.Notifications.Management.UserNotificationListener.Current.GetAccessStatus();
                 Check(access==Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus.Allowed,"Windows access already allowed");
                 await App.Notifications.InitAsync();
                 File.WriteAllText(Path.Combine(dir,"ready"),"ok");
                 for(int i=0;i<32 && w.form!=Form.Toast;i++)await Task.Delay(320);
-                Check(w.form==Form.Toast && w.Detail.Text=="Содержимое скрыто","Real local PowerShell notification, content masked");
+                Check(w.form==Form.Toast && w.SourceName.Text.Contains("PowerShell") && w.Detail.Text=="Local synthetic notification",
+                    "Real Windows banner displays source and text from the local test fixture");
                 await Task.Delay(220);Snap("live-toast");
             }
             else if(mode=="--verify-media")
@@ -448,8 +455,24 @@ public partial class TopWindow
                 w.gameFps=w.frames.Sample(game);w.ApplySample(game);w.Compact(true);Snap("game-counter");
                 Check(w.ActivityText.Text==$"{game.ReportedFps} FPS" && w.Title.EndsWith(w.ActivityText.Text)
                     && w.Activity.IsVisible,"Game rate takes priority over repeated presents during downloads");
+                w.gameFps=144;w.ApplySample(game with{ReportedPing=37});w.Compact(true);Snap("ping-game");
+                Check(w.ActivityText.Text=="144 FPS" && w.PingLabel.IsVisible && w.PingLabel.Text=="37 мс"
+                    && w.PingLabel.Foreground==Mint && w.PingLabel.FontSize<w.ActivityText.FontSize,
+                    "Small green game ping alongside FPS");
+                w.sideX=1;w.ApplySample(game with{ReportedPing=91});w.Compact(true);Snap("ping-side");
+                Check(w.SideActivity.IsVisible && w.SidePing.IsVisible && w.SidePing.Foreground==Gold,
+                    "Amber side ping fits below FPS");
+                w.sideX=0;S.ShowGameFps=false;w.ApplySample(game with{ReportedPing=137});w.Compact(true);Snap("ping-only");
+                Check(w.ActivityText.Text=="" && w.PingLabel.IsVisible && w.PingLabel.Foreground is SolidColorBrush red && red.Color==Color.FromRgb(255,103,110),
+                    "Red game ping works without frame capture");
+                S.ShowGamePing=false;w.Compact(true);
+                Check(w.PingLabel.Visibility==Collapsed,"Disable game latency independently");
+                S.ShowGameFps=S.ShowGamePing=true;
+                var area=new System.Drawing.Rectangle(-1920,20,1920,1080);
+                Check(GameHud.Region(area,[.5,.1,.05,.025])==new System.Drawing.Rectangle(-960,128,96,27)
+                    && GameHud.Region(area,[0,0,1,1]).IsEmpty,"HUD selection stays small and follows the client on a second monitor");
                 w.gameFps=w.frames.Sample(idle);w.ApplySample(idle);w.Compact(true);
-                Check(w.Title=="Dynamic Island" && w.ActivityText.Text=="","No game readout after switching away");
+                Check(w.Title=="Прилив" && w.ActivityText.Text=="" && !w.PingLabel.IsVisible,"No game readout after switching away");
                 var download=idle with {Download=9.5,Mic=true};
                 w.ApplySample(download);await Task.Delay(350);Snap("mic-download");
                 Check(w.Island.ActualWidth==120 && w.snow.Playing && w.Sun.IsVisible,"Compact mic keeps falling snow during downloads");
@@ -473,7 +496,7 @@ public partial class TopWindow
                 Snap("home-empty");
                 w.OnMusic(new MediaInfo{Active=true,Title="Вечерний город",Artist="Фоновая музыка",Aumid="Плеер",Playing=true,Pos=78,Dur=221,PosAt=DateTime.Now});
                 Snap("home");
-                for(int i=1;i<=21;i++){w.Page(i);w.UpdateLayout();Snap("screen-"+i);Check(w.Pages.Content!=null,"View "+i);}
+                for(int i=1;i<=22;i++){w.Page(i);w.UpdateLayout();Snap("screen-"+i);Check(w.Pages.Content!=null,"View "+i);}
                 w.OnMusic(new MediaInfo());
                 S.Tint=false;w.SetTints();S.Minutes=5;w.Page(1);
                 Check(w.TimerText=="05:00","Existing timer settings honored");
@@ -515,12 +538,13 @@ public partial class TopWindow
                 w.OnMusic(new MediaInfo{Active=true,Title="Вечерний город",Artist="Музыка",Aumid="Плеер",Playing=true,Pos=78,Dur=221,PosAt=DateTime.Now});
                 w.Page(0);w.ClosePanel();w.Compact(true);Snap("paused-media");
                 Check(w.snow.Playing && w.Beat.IsVisible,"Snow remains behind music playback");
-                w.Toast("Dynamic Island","Тест уведомления","Содержимое скрыто");
+                w.Toast("Прилив","Тест уведомления","Содержимое скрыто");
                 await Task.Delay(375);Snap("notice");
                 Check(w.Notice.IsVisible,"Toast shown");
                 Check(w.snow.Playing && w.snow.RenderSize==w.Crop.RenderSize,"Notice keeps a full-width snow background");
                 w.ClearToast();await Task.Delay(340);Check(w.Capsule.IsVisible,"Toast dismissed");
                 w.OnMusic(new MediaInfo());
+                await w.VerifyTelegram(Check,Snap);
                 var handy=CaptureStatus.Empty with{Mic=true,Microphones=["Handy"], ActiveMuted=false};
                 var beforeHandy=w.snow.SnowTime;
                 w.ApplyCapture(handy);await Task.Delay(345);Snap("handy");
@@ -564,6 +588,7 @@ public partial class TopWindow
                 w.Expand(true);S.Look=8;w.ApplyLook();await Task.Delay(420);Snap("coast");
                 S.Look=0;w.ApplyLook();
                 foreach(int value in new[]{0,2,1}){S.Scale=value;w.Shape(Form.Open,424,352,true);w.UpdateLayout();Check(Math.Abs(w.Island.ActualWidth-424*w.Scale)<1,"Scale "+value);}
+                await w.WidgetProof(Check,Snap,dir);
             }
             w.Finish();w.Close();
             File.WriteAllLines(target,log);return 0;

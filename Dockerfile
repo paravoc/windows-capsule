@@ -5,7 +5,8 @@ WORKDIR /src
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 COPY global.json ./
 COPY tests/PortableChecks/ tests/PortableChecks/
-COPY Core/AppSettings.cs Core/Notes.cs Core/
+COPY Core/AppSettings.cs Core/Notes.cs Core/TelegramInbox.cs Core/UpdateManifest.cs Core/UpdateFeed.cs Core/
+COPY Core/SteamDownloads.cs Core/UTorrentDownloads.cs Core/GamePing.cs Core/Weather.cs Core/VpnStatus.cs Core/
 COPY UI/NoteStorageChecks.cs UI/
 RUN dotnet run --project tests/PortableChecks/PortableChecks.csproj -c Release
 

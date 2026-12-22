@@ -85,7 +85,7 @@ public partial class TopWindow
         {
             var empty=T("Записать мысль или составить список",12,false,Gray);
             empty.HorizontalAlignment=HorizontalAlignment.Center;
-            HomeNote.Content=NoteRow(empty,()=>OpenNote(new IslandNote()),"Создать заметку");
+            HomeNote.Content=PullButton(NoteRow(empty,()=>OpenNote(new IslandNote()),"Создать заметку"),NewNotePart);
         }
         else HomeNote.Content=Summary(leadNote,visible.Length==1 && !status.Mic && !status.Camera);
         NextNote.Content=visible.Length>1?Summary(visible[1],false):null;
@@ -101,11 +101,14 @@ public partial class TopWindow
     }
     void ShowNoteFooter()
     {
+        bool loose=tab==0 && S.Satellites.Any(item=>ValidPart(item.Value) && ValidGroup(item.Key));
+        Gather.Visibility=loose?Visible:Collapsed;
+        MediaNote.Margin=loose?new Thickness(0,0,95,0):default;
         bool show=tab==0 && media.Active && leadNote!=null;
         MediaNote.Visibility=show?Visible:Collapsed;
         Footer.Visibility=show?Collapsed:Visible;
         if(!show)return;
-        var title=T(leadNote!.Title,11.5,true);title.MaxWidth=305;title.Margin=new(6,0,8,0);
+        var title=T(leadNote!.Title,11.5,true);title.MaxWidth=loose?224:305;title.Margin=new(6,0,8,0);
         MediaNote.Content=Row(Symbol(leadNote.Pinned?"\uE718":"\uE8A5",11,NoteInk),title,Symbol("\uE76C",9,Gray));
     }
     Button Summary(IslandNote note,bool preview)
@@ -129,11 +132,12 @@ public partial class TopWindow
         }
         var result=NoteRow(line,()=>OpenNote(note),note.Title);
         result.Tag=preview;
-        return result;
+        return PullButton(result,NotePart(note));
     }
 
     void NoteKeys(object sender,KeyEventArgs e)
     {
+        if(e.Key==Key.Escape && pull!=null){e.Handled=true;CancelPull();return;}
         if(form==Form.Open && tab==5 && Keyboard.Modifiers==ModifierKeys.Control)
         {
             if(e.Key==Key.L && noteEditor is {IsReadOnly:false} editor && alarmPanel?.Visibility!=Visible){CheckLine(editor);e.Handled=true;}
@@ -147,6 +151,7 @@ public partial class TopWindow
         if(tab==5 && alarmPanel?.Visibility==Visible && editing!=null)ToggleAlarm(editing);
         else if(tab==5 && editing!=null)ListNotes();
         else if(tab==5 && searchNotes?.Text.Length>0)searchNotes.Clear();
+        else if(form==Form.Open && tab is 25 or 26)OpenTelegram();
         else ClosePanel();
     }
     void LeaveNotes()
@@ -188,6 +193,7 @@ public partial class TopWindow
     }
     void ArchiveNote(IslandNote note)
     {
+        if(!note.Archived && Detached(NotePart(note)))ReturnPart(NotePart(note));
         note.Archived=!note.Archived;
         note.Pinned=false;note.RemindAt=null;
         note.Updated=DateTime.Now;
@@ -204,7 +210,15 @@ public partial class TopWindow
     void OpenNotice(bool open)
     {
         var id=currentBanner?.NoteId;
+        var telegramId=currentBanner?.TelegramId;
+        bool telegramSummary=currentBanner?.TelegramSummary==true;
         ClearToast();
+        if(open && (telegramSummary || telegramId.HasValue))
+        {
+            OpenTelegram();
+            return;
+        }
+        if(telegramId.HasValue){telegram.Remove(telegramId.Value);Compact();}
         if(open && id!=null && S.Notes.FirstOrDefault(n=>!n.Archived && n.Id==id) is { } note)
             OpenNote(note);
     }

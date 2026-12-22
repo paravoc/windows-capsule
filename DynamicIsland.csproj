@@ -11,9 +11,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DynamicIsland</AssemblyName>
-    <Product>Островок</Product>
+    <Product>Прилив</Product>
     <Copyright>© 2026 kadrxy. Изменения © 2026 paravoc</Copyright>
-    <Version>1.8.4</Version>
+    <Version>1.14.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <SelfContained>false</SelfContained>
@@ -32,10 +32,14 @@
 
   <ItemGroup>
     <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="tdlib.native.win-x64" Version="1.8.71" />
+    <PackageReference Include="tdlib.native.win-arm64" Version="1.8.71" />
+    <PackageReference Include="QRCoder" Version="1.8.0" />
   </ItemGroup>
 
   <ItemGroup>
     <Content Include="LICENSE;PresentMon-LICENSE.txt;THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="licenses\*.txt" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Resource Include="assets\coast.png"/>
     <EmbeddedResource Include="Languages\*.json">
       <LogicalName>DynamicIsland.i18n.%(Filename).json</LogicalName>

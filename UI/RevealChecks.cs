@@ -18,7 +18,7 @@ public partial class TopWindow
         UpdateLayout();
     }
 
-    async Task RevealProof(Action<bool,string> check)
+    async Task RevealProof(Action<bool,string> check, Action<string> snap)
     {
         // All coordinates are on a virtual work area outside the user's desktop.
         var area=new System.Drawing.Rectangle(-24000,-24000,2400,1440);
@@ -97,10 +97,19 @@ public partial class TopWindow
         // half-pixel. Check each screen coordinate against the actual edge.
         bool AtTop(Point p)=>Math.Abs(p.Y-area.Top)<=1;
         var top=Island.PointToScreen(new Point());
+        var seamCursor=new Point(top.X+3,area.Top+1);
         HoverAt(true,false);await WaitForReveal(.36);
         check(AtTop(top) && AtTop(Island.PointToScreen(new Point())) && Math.Abs(Center().X-center.X)<2,
             "Docked island expands symmetrically along the top edge");
-        LeaveIsland();await WaitForReveal();
+        CheckHoverExit(seamCursor);
+        await WaitForReveal();
+        CheckHoverExit(seamCursor);
+        check(form==Form.Open && !revealing && AtTop(Island.PointToScreen(new Point())) &&
+            Island.CornerRadius.TopLeft==0 && Island.CornerRadius.TopRight==0 && Island.CornerRadius.BottomLeft>0,
+            "The flat top grip stays hovered throughout expansion and preserves the rounded bottom");
+        CheckHoverExit(new Point(area.Left+3,area.Top+1));
+        check(form==Form.Compact && revealing,"Leaving the top grip still closes the unpinned panel");
+        await WaitForReveal();
         foreach(int size in new[]{0,2})
         {
             S.Scale=size;Compact(true);UpdateLayout();
@@ -116,10 +125,72 @@ public partial class TopWindow
                 "Scaled rebound settles on the original strip, scale "+size);
         }
         S.Scale=1;Compact(true);
+        S.AnchorY=-1;S.Bottom=false;PlaceIn(area,false);UpdateLayout();
+        check(sideY==-1 && AtTop(Island.PointToScreen(new Point())) && Island.CornerRadius.TopLeft==0,
+            "Legacy upper placement uses the same flush top edge");
         S.Animate=false;
         HoverAt(true,false);LeaveIsland();
         check(form==Form.Compact && !revealing && Island.Height==34 && Capsule.Opacity==1 && !snow.Playing,
             "Reduced motion opens and closes synchronously");
         S.Animate=true;
+        await VerifySideDock(area, check, snap);
+    }
+
+    async Task VerifySideDock(System.Drawing.Rectangle area, Action<bool,string> check, Action<string> snap)
+    {
+        S.VerticalDock = true;
+        foreach (var edge in new[] { (X: 0d, Y: .5d), (X: 1d, Y: .5d), (X: 0d, Y: 0d), (X: 1d, Y: 1d) })
+        {
+            S.AnchorX = edge.X;
+            S.AnchorY = edge.Y;
+            PlaceIn(area, false);
+            Compact(true);
+            UpdateLayout();
+            bool anchored = OnEdge();
+            check(anchored && SideCapsule.IsVisible && Island.ActualHeight > Island.ActualWidth && !Capsule.IsVisible,
+                $"Vertical capsule at ({edge.X}, {edge.Y})");
+            if (edge.X==1 && edge.Y==.5) snap("vertical-edge");
+            HoverAt(true, false);
+            await WaitForReveal(.4);
+            anchored &= OnEdge();
+            await WaitForReveal();
+            check(anchored && OnEdge() && PanelView.IsVisible && Island.ActualWidth > Island.ActualHeight,
+                $"Expanded panel grows inward from ({edge.X}, {edge.Y})");
+            LeaveIsland();
+            await WaitForReveal();
+            check(SideCapsule.IsVisible && OnEdge() && !PanelView.IsVisible, $"Returns to vertical at ({edge.X}, {edge.Y})");
+            Toast("Windows", "Системное уведомление", "Баннер остаётся читаемым", "\uEA8F");
+            await Task.Delay(390);
+            check(Notice.IsVisible && OnEdge() && Island.ActualWidth > Island.ActualHeight,
+                $"Incoming toast stays horizontal at ({edge.X}, {edge.Y})");
+            if (edge.X==1 && edge.Y==.5) snap("vertical-edge-toast");
+            ClearToast();
+            await Task.Delay(390);
+            check(SideCapsule.IsVisible && OnEdge(), $"Returning from a toast preserves the dock at ({edge.X}, {edge.Y})");
+
+            bool OnEdge()
+            {
+                var location=Island.PointToScreen(new Point(edge.X==0?0:Island.ActualWidth, Island.ActualHeight*edge.Y));
+                double target=edge.X==0?area.Left:area.Right;
+                bool vertical=edge.Y==.5 || Math.Abs(location.Y-(edge.Y==0?area.Top:area.Bottom))<=2;
+                return Math.Abs(location.X-target)<=2 && vertical;
+            }
+        }
+        S.AnchorY=.5;S.AnchorX=1;PlaceIn(area,false);
+        S.TelegramAlerts=true;
+        ApplyCapture(DynamicIsland.Core.CaptureStatus.Empty with{Mic=true,Microphones=["Тест микрофона"]});
+        ReceiveNotification(new DynamicIsland.Core.ToastInfo
+        {
+            App="Telegram", Telegram=true, Redacted=true, NotificationId=42, Created=DateTimeOffset.Now
+        });
+        await Task.Delay(390);
+        check(Notice.IsVisible && NoticeMic.IsVisible,"A Telegram banner preserves the microphone indicator on the side");
+        ClearToast();
+        await Task.Delay(390);
+        check(SideCapsule.IsVisible && SideMic.IsVisible && SideTelegram.IsVisible && TelegramCount.Text=="1",
+            "The side capsule keeps both the microphone and the Telegram unread count");
+        snap("vertical-edge-active");
+        S.TelegramAlerts=false;ForgetTelegram();ApplyCapture(DynamicIsland.Core.CaptureStatus.Empty);
+        S.AnchorY=.5;S.AnchorX=.5;PlaceIn(area,false);Compact(true);
     }
 }

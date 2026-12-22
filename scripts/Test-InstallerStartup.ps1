@@ -15,7 +15,8 @@ $setupFile = (Get-Item -LiteralPath $Setup).FullName
 $folder = "$env:LOCALAPPDATA\Programs\WindowsCapsule"
 $exe = "$folder\DynamicIsland.exe"
 $programs = [Environment]::GetFolderPath('Programs')
-$shortcut = Join-Path $programs 'Островок.lnk'
+$shortcutNames = @('Прилив', 'Островок')
+$shortcutPaths = @($shortcutNames | ForEach-Object { Join-Path $programs "$_.lnk" })
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $valueName = 'DynamicIsland.Personal'
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\paravoc.windows-capsule_is1'
@@ -38,6 +39,9 @@ function Assert-CapsuleStartup($Expected, [string]$Stage) {
 function Install-Capsule {
     $p = Start-Process -FilePath $setupFile -ArgumentList $options -WindowStyle Hidden -Wait -PassThru
     if ($p.ExitCode) { throw "Install failed ($($p.ExitCode))" }
+    $installedShortcuts = @($shortcutPaths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+    if ($installedShortcuts.Count -ne 1) { throw 'Expected one Start menu shortcut' }
+    $shortcut = $installedShortcuts[0]
     foreach ($path in @($exe, $shortcut, "$folder\coreclr.dll", "$folder\PresentationFramework.dll", "$folder\Terms.txt")) {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $path" }
     }
@@ -50,12 +54,12 @@ function Install-Capsule {
 
 function Uninstall-Capsule {
     $p = Start-Process -FilePath "$folder\unins000.exe" -ArgumentList $options -WindowStyle Hidden -Wait -PassThru
-    if ($p.ExitCode -or (Test-Path -LiteralPath $exe) -or (Test-Path -LiteralPath $shortcut) -or (Test-Path -LiteralPath $uninstallKey)) {
+    if ($p.ExitCode -or (Test-Path -LiteralPath $exe) -or ((Test-Path -LiteralPath $shortcutPaths) -contains $true) -or (Test-Path -LiteralPath $uninstallKey)) {
         throw "Uninstall failed ($($p.ExitCode))"
     }
 }
 
-if ((Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath $shortcut) -or (Test-Path -LiteralPath $uninstallKey) -or
+if ((Test-Path -LiteralPath $folder) -or ((Test-Path -LiteralPath $shortcutPaths) -contains $true) -or (Test-Path -LiteralPath $uninstallKey) -or
     ($null -ne (Get-CapsuleStartupCommand)) -or (Get-Process -Name DynamicIsland -ErrorAction SilentlyContinue)) {
     throw 'Expected a clean Windows profile without a previous installation or startup entry.'
 }

@@ -5,9 +5,18 @@ namespace DynamicIsland.Core;
 public class AppSettings : IJsonOnDeserialized
 {
     public string Language { get; set; } = "ru";
+    public bool AutoUpdate { get; set; } = true;
+    public bool OpenSound { get; set; } = true;
     public string Theme { get; set; } = "floating"; // floating | attached | glass
     public bool ShowVisualizer { get; set; } = false;
     public bool ShowNotifications { get; set; } = false;
+    public bool TelegramAlerts { get; set; }
+    public bool TelegramPrivate { get; set; } = true;
+    public bool TelegramSound { get; set; }
+    public bool TelegramRemind { get; set; } = true;
+    public bool TelegramDirect { get; set; }
+    public HashSet<long> TelegramSelected { get; set; } = new();
+    public bool VerticalDock { get; set; } = true;
     public bool Private { get; set; } = true;
     public string Filter { get; set; } = "";
     public string Note { get; set; } = ""; // Single note in versions up to 1.6.
@@ -34,6 +43,21 @@ public class AppSettings : IJsonOnDeserialized
     public bool MusicAlerts { get; set; } = true;
     public bool MonitorDownloads { get; set; }
     public bool ShowGameFps { get; set; } = true;
+    public bool ShowGamePing { get; set; } = true;
+    public Dictionary<string, double[]> PingAreas { get; set; } = new();
+    public Dictionary<string, double[]> Satellites { get; set; } = new();
+    public bool SteamProgress { get; set; } = true;
+    public bool TorrentProgress { get; set; } = true;
+    public bool PeripheralPower { get; set; } = true;
+    public bool VpnIndicator { get; set; } = true;
+    public bool LiquidVolume { get; set; } = true;
+    public bool CoverColors { get; set; } = true;
+    public bool SplitActivities { get; set; } = true;
+    public bool WeatherScene { get; set; } = true;
+    public bool WeatherLocation { get; set; }
+    public string WeatherCity { get; set; } = "";
+    public double? CityLatitude { get; set; }
+    public double? CityLongitude { get; set; }
     public int Position { get; set; } = 1;
     public int Scale { get; set; } = 1;
     public int Monitor { get; set; }
@@ -57,13 +81,13 @@ public class AppSettings : IJsonOnDeserialized
     public bool ShowViewCalendar { get; set; } = true;
     public bool ShowViewTray { get; set; } = true;
     public bool ShowViewBt { get; set; } = true;
-    public bool ShowViewDiscord { get; set; } = true;
 
-    // Credentials for the app created in the Discord Developer Portal.
-    public string DiscordClientId { get; set; } = "";
-    public string DiscordClientSecret { get; set; } = "";
-
-    void IJsonOnDeserialized.OnDeserialized() => MigrateNotes();
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        PingAreas ??= new();
+        Satellites ??= new();
+        MigrateNotes();
+    }
 
     internal void MigrateNotes()
     {

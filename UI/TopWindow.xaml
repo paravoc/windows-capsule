@@ -1,5 +1,5 @@
 <Window x:Class="DynamicIsland.UI.TopWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dynamic Island" WindowStyle="None" AllowsTransparency="True"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Прилив" WindowStyle="None" AllowsTransparency="True"
  Background="Transparent" ShowInTaskbar="False" ShowActivated="False" Topmost="True" ResizeMode="NoResize"
  Width="560" Height="462" WindowStartupLocation="Manual" FontFamily="Segoe UI Variable, Segoe UI"
  Foreground="#FFF5F5F7" FontSize="13" UseLayoutRounding="True" AllowDrop="True">
@@ -72,11 +72,13 @@
  <Grid x:Name="Stage">
   <Border Name="Island" Width="120" Height="34" CornerRadius="17" VerticalAlignment="Top" Background="#000000" Margin="0,5">
    <Grid x:Name="Crop" ClipToBounds="True" Background="Transparent">
+    <Border Name="AlbumWash" IsHitTestVisible="False"/>
     <Viewbox Name="Capsule" Width="120" Height="34" HorizontalAlignment="Center" VerticalAlignment="Center">
      <Grid x:Name="Strip" Width="120" Height="34" Background="Transparent" Cursor="Hand">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="62"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="62"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <Grid Name="ClockArea" Background="Transparent">
        <TextBlock Name="Time" HorizontalAlignment="Center" FontFamily="Consolas" Typography.NumeralAlignment="Tabular" FontWeight="Bold" FontSize="13" Text="15:39"/>
+       <TextBlock Name="VpnKey" Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="10" HorizontalAlignment="Right" Margin="0,1,1,0" Foreground="#56DFBD" Visibility="Collapsed" ToolTip="Активен VPN-интерфейс"/>
       </Grid>
       <Grid Grid.Column="1" Name="WatchChip" Visibility="Collapsed" Background="Transparent" ClipToBounds="True">
        <Border Height="15" HorizontalAlignment="Left" Width="1" Background="#333336"/>
@@ -97,9 +99,18 @@
          <TextBlock Name="OutgoingTitle" Foreground="White" FontWeight="Bold" Visibility="Collapsed"/>
          <TextBlock Name="ActivityText" MaxWidth="140" FontFamily="Consolas" FontSize="13" FontWeight="Bold"/>
         </Grid>
+        <TextBlock Name="PingLabel" Visibility="Collapsed" FontFamily="Consolas" FontSize="10.5" FontWeight="Bold"/>
        </StackPanel>
       </Grid>
-      <Grid Grid.Column="3">
+      <Grid Grid.Column="3" Name="TelegramChip" Width="42" Visibility="Collapsed" Background="Transparent" ToolTip="Новые сообщения Telegram">
+       <Border Height="15" HorizontalAlignment="Left" Width="1" Background="#333336"/>
+       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+        <TextBlock Name="TelegramGlyph" Style="{StaticResource Glyph}" Text="&#xE724;" FontSize="13" Foreground="#53C3FF" Margin="0,0,4,0"/>
+        <TextBlock Name="TelegramCount" FontFamily="Consolas" FontSize="12" FontWeight="Bold"/>
+       </StackPanel>
+      </Grid>
+      <Grid Grid.Column="4">
+       <TextBlock Name="MiniWeather" Foreground="#FFF1BF" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,9,0" Visibility="Collapsed"/>
        <Grid x:Name="MiniTimer" Width="16" Height="16" Visibility="Collapsed" IsHitTestVisible="False" HorizontalAlignment="Left" Margin="9,0,0,0">
         <Ellipse Stroke="#454549" StrokeThickness="2"/>
         <Viewbox><Canvas Width="35" Height="35"><Path x:Name="MiniSweep" Stroke="#FFB24D" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
@@ -119,6 +130,47 @@
         <StackPanel Name="Beat" Height="17" Orientation="Horizontal" Visibility="Collapsed"/>
        </StackPanel>
       </Grid>
+      <Grid Grid.Column="5" Name="ExtraHost" Width="0" ClipToBounds="True" Background="Transparent">
+       <Viewbox Name="ExtraView" StretchDirection="DownOnly">
+       <Grid Width="72" Height="34">
+       <StackPanel Name="ExtraContent" Orientation="Horizontal" Margin="7,0,0,0" HorizontalAlignment="Center">
+        <Border Name="ExtraArt" Width="22" Height="22" CornerRadius="6" Visibility="Collapsed"/>
+        <TextBlock Name="ExtraGlyph" Style="{StaticResource Glyph}" FontSize="13" Foreground="#71D6FF"/>
+        <TextBlock Name="ExtraText" FontSize="12" FontWeight="Bold" Margin="4,0,0,0" FontFamily="Consolas"/>
+       </StackPanel>
+       </Grid>
+       </Viewbox>
+      </Grid>
+     </Grid>
+    </Viewbox>
+    <Viewbox Name="SideCapsule" Width="50" Height="76" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+     <Grid Name="SideStrip" Width="50" Background="Transparent" Cursor="Hand">
+      <StackPanel Margin="3,7" VerticalAlignment="Center">
+       <TextBlock Name="SideClock" Text="{Binding Text,ElementName=Time}" HorizontalAlignment="Center" FontFamily="Consolas" FontSize="13" FontWeight="SemiBold"/>
+       <TextBlock Name="SideVpn" Text="VPN" Foreground="#56DFBD" FontWeight="Bold" FontSize="10" HorizontalAlignment="Center" Visibility="Collapsed"/>
+       <TextBlock Name="SideWeather" FontSize="11" Foreground="#FFF1BF" HorizontalAlignment="Center" Visibility="Collapsed"/>
+       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+        <Grid Name="SideTimer" Width="11" Height="11" Margin="0,0,3,0" Visibility="Collapsed" IsHitTestVisible="False">
+         <Ellipse Stroke="#454549" StrokeThickness="1"/>
+         <Viewbox><Canvas Width="35" Height="35"><Path Stroke="#FFB24D" StrokeThickness="5" Data="{Binding Data,ElementName=MiniSweep}"/></Canvas></Viewbox>
+        </Grid>
+        <TextBlock Name="SideActivity" HorizontalAlignment="Center" MaxWidth="44" FontSize="10" FontWeight="SemiBold"
+                   TextAlignment="Center" Margin="0,3" Visibility="Collapsed"/>
+       </StackPanel>
+       <TextBlock Name="SidePing" Visibility="Collapsed" HorizontalAlignment="Center" FontFamily="Consolas" FontSize="10" FontWeight="Bold"/>
+       <TextBlock Name="SideWatch" Text="{Binding Text,ElementName=WatchReading}" HorizontalAlignment="Center"
+                  FontFamily="Consolas" FontSize="11" Margin="0,3" Visibility="Collapsed" ToolTip="Секундомер"/>
+       <StackPanel Name="SideSensors" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4" Visibility="Collapsed">
+        <TextBlock Name="SideMic" Style="{StaticResource Glyph}" Text="&#xE720;" FontSize="13" Visibility="Collapsed" Margin="2,0"/>
+        <TextBlock Name="SideCam" Style="{StaticResource Glyph}" Text="&#xE722;" FontSize="13" Foreground="#51D987" Visibility="Collapsed" Margin="2,0"/>
+        <TextBlock Name="SideMusic" Style="{StaticResource Glyph}" Text="&#xE8D6;" FontSize="12" Foreground="#FF7498" Visibility="Collapsed" Margin="2,0"/>
+       </StackPanel>
+       <StackPanel Name="SideTelegram" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4" Visibility="Collapsed" ToolTip="Новые сообщения Telegram">
+        <TextBlock Style="{StaticResource Glyph}" Text="&#xE724;" FontSize="13" Foreground="#53C3FF" Margin="0,0,4,0"/>
+        <TextBlock Text="{Binding Text,ElementName=TelegramCount}" FontFamily="Consolas" FontSize="12" FontWeight="Bold"/>
+       </StackPanel>
+       <TextBlock Name="SideExtra" HorizontalAlignment="Center" FontSize="11" Foreground="#71D6FF" Visibility="Collapsed" Margin="0,4,0,0"/>
+      </StackPanel>
      </Grid>
     </Viewbox>
     <Viewbox Name="Notice" Width="360" Height="76" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
@@ -128,7 +180,11 @@
        <TextBlock x:Name="NoticeIcon" Style="{StaticResource Glyph}" FontSize="21"/>
        <Image Name="NoticeImage" Width="48" Height="48" Visibility="Collapsed" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/></Grid></Border>
       <StackPanel Grid.Column="1" VerticalAlignment="Center">
-       <TextBlock Name="SourceName" Style="{StaticResource Small}"/>
+       <StackPanel Orientation="Horizontal">
+        <TextBlock Name="SourceName" Style="{StaticResource Small}"/>
+        <TextBlock Name="NoticeMic" Style="{StaticResource Glyph}" Text="&#xE720;" FontSize="10" Margin="8,0,0,0" Visibility="Collapsed" ToolTip="Микрофон используется"/>
+        <TextBlock Name="NoticeCamera" Style="{StaticResource Glyph}" Text="&#xE722;" FontSize="10" Margin="6,0,0,0" Visibility="Collapsed" Foreground="#51D987" ToolTip="Камера используется"/>
+       </StackPanel>
        <TextBlock Name="Headline" FontSize="15" FontWeight="Bold"/>
        <TextBlock Name="Detail" Foreground="#D0CFD5" FontSize="12"/>
       </StackPanel>
@@ -151,9 +207,21 @@
        <StackPanel Name="Commands" HorizontalAlignment="Right" Orientation="Horizontal"/>
        <Grid Grid.Row="1" Name="Home">
         <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition Height="47"/><RowDefinition Height="8"/><RowDefinition/></Grid.RowDefinitions>
-        <StackPanel Name="ClockHandle" Background="Transparent" Cursor="SizeAll" VerticalAlignment="Center" Margin="5,-6,0,0">
-         <TextBlock Name="BigTime" FontSize="39" FontWeight="Bold" Text="15:39" Typography.NumeralAlignment="Tabular"/>
-         <TextBlock Name="DateLine" Style="{StaticResource Small}" Margin="1,-2,0,0" FontSize="12"/>
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="5,-6,0,0">
+         <Border Name="ClockHandle" Background="Transparent" Cursor="SizeAll" ToolTip="Переместить островок">
+          <TextBlock Name="BigTime" FontSize="39" FontWeight="Bold" HorizontalAlignment="Left" ToolTip="Часы" Text="15:39" Typography.NumeralAlignment="Tabular"/>
+         </Border>
+         <TextBlock Name="DateLine" Style="{StaticResource Small}" Margin="1,-2,0,0" FontSize="12" MaxWidth="166" ToolTip="Открыть календарь" Cursor="Hand"/>
+        </StackPanel>
+        <StackPanel Width="122" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="120,-9,0,0">
+         <Button Name="WeatherLink" Background="Transparent" Height="29" Padding="4,0" Margin="0" ToolTip="Погода">
+          <StackPanel Orientation="Horizontal">
+           <TextBlock Name="SkyGlyph" Text="☁" FontFamily="Segoe UI Symbol" FontSize="18" Foreground="#8ECFFF"/>
+           <TextBlock Name="Temperature" Text="Погода" Margin="6,0,0,0" Foreground="#BABDC4"/>
+          </StackPanel>
+         </Button>
+         <Button Name="SteamLink" Height="20" Padding="4,0" Margin="0" FontSize="10.5" Background="#122734" Foreground="#85DDFF" Visibility="Collapsed"/>
+         <Button Name="ChargeLink" Height="21" Padding="5,0" Margin="0" Background="#13201E" Visibility="Collapsed" HorizontalAlignment="Center"/>
         </StackPanel>
         <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0">
          <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
@@ -161,8 +229,9 @@
           <TextBlock Name="Ram" Style="{StaticResource Small}" FontSize="11" Margin="11,0,0,0"/>
          </StackPanel>
          <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Margin="0,5,0,0">
-          <TextBlock Name="Output" Style="{StaticResource Small}" Cursor="Hand" Foreground="#EEE" FontSize="12"/>
-          <TextBlock Name="Power" Style="{StaticResource Small}" Margin="11,0,0,0" FontSize="12"/>
+          <TextBlock Name="VpnHome" Text="VPN" Visibility="Collapsed" Foreground="#56DFBD" FontSize="10.5" FontWeight="Bold" Margin="0,0,8,0" Cursor="Hand" ToolTip="Активен VPN-интерфейс · параметры Windows"/>
+          <TextBlock Name="Output" Style="{StaticResource Small}" Cursor="Hand" Foreground="#EEE" FontSize="12" ToolTip="Микшер и выбор выхода"/>
+          <TextBlock Name="Power" Style="{StaticResource Small}" Margin="8,0,0,0" FontSize="12" Cursor="Hand" ToolTip="Заряд подключённых устройств"/>
          </StackPanel>
         </StackPanel>
         <Border Grid.Row="1" Name="UsageCard" Cursor="Hand" Background="{DynamicResource Card}" CornerRadius="13" Padding="13,0">
@@ -240,11 +309,17 @@
        </Grid>
        <ContentControl Grid.Row="1" Name="Pages" Margin="3,7,3,1" Visibility="Collapsed" VerticalContentAlignment="Stretch" HorizontalContentAlignment="Stretch"/>
        <Button Name="MediaNote" Grid.Row="2" Height="21" Margin="0" FontSize="11" Visibility="Collapsed" Background="Transparent" Padding="8,0"/>
-       <TextBlock Grid.Row="2" Name="Footer" HorizontalAlignment="Center" FontSize="10.5" Foreground="#88888F" Text="Dynamic Island"/>
+       <TextBlock Grid.Row="2" Name="Footer" HorizontalAlignment="Center" FontSize="10.5" Foreground="#88888F" Text="Прилив"/>
+       <Button Name="Gather" Grid.Row="2" Visibility="Collapsed" Content="Собрать все" HorizontalAlignment="Right"
+               ToolTip="Вернуть все отделённые элементы" Background="#142334" Foreground="#86C8FF" Margin="0,1,3,0"
+               Height="20" Padding="9,0" FontSize="10.5"/>
       </Grid>
       <Border x:Name="Inline" Background="#28282C" CornerRadius="15" Margin="12,7,12,0" Height="42" VerticalAlignment="Top" Visibility="Collapsed" Cursor="Hand">
        <DockPanel Margin="10,0"><Image Name="InlineImage" Width="34" Height="34" Visibility="Collapsed" Stretch="Uniform"/>
-        <TextBlock Name="InlineText" Margin="7,0" FontWeight="SemiBold"/></DockPanel>
+        <StackPanel Margin="7,0" VerticalAlignment="Center">
+         <TextBlock Name="InlineText" FontWeight="SemiBold"/>
+         <TextBlock Name="InlineDetail" Style="{StaticResource Small}" Visibility="Collapsed"/>
+        </StackPanel></DockPanel>
       </Border>
      </Grid>
     </Viewbox>

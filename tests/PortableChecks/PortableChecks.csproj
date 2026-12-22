@@ -6,10 +6,18 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
-  <!-- Run the same in-memory settings and note checks as the Windows app. -->
+  <!-- Link the production implementation, keeping WPF out of the portable tests. -->
   <ItemGroup>
     <Compile Include="../../Core/AppSettings.cs" Link="Core/AppSettings.cs" />
+    <Compile Include="../../Core/SteamDownloads.cs" Link="Core/SteamDownloads.cs" />
+    <Compile Include="../../Core/UTorrentDownloads.cs" Link="Core/UTorrentDownloads.cs" />
+    <Compile Include="../../Core/GamePing.cs" Link="Core/GamePing.cs" />
+    <Compile Include="../../Core/Weather.cs" Link="Core/Weather.cs" />
+    <Compile Include="../../Core/VpnStatus.cs" Link="Core/VpnStatus.cs" />
     <Compile Include="../../Core/Notes.cs" Link="Core/Notes.cs" />
+    <Compile Include="../../Core/TelegramInbox.cs" Link="Core/TelegramInbox.cs" />
+    <Compile Include="../../Core/UpdateManifest.cs" Link="Core/UpdateManifest.cs" />
+    <Compile Include="../../Core/UpdateFeed.cs" Link="Core/UpdateFeed.cs" />
     <Compile Include="../../UI/NoteStorageChecks.cs" Link="Checks/NoteStorageChecks.cs" />
   </ItemGroup>
 </Project>

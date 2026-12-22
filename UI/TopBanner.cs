@@ -10,25 +10,27 @@ public partial class TopWindow
 {
     enum BannerKind { Transient, Clipboard, SystemAlert, Important }
     sealed record BannerItem(BannerKind Kind, string Name, string Title, string Body,
-        string Glyph, int Duration, BitmapSource? Preview = null, string? NoteId = null);
+        string Glyph, int Duration, BitmapSource? Preview = null, string? NoteId = null,
+        uint? TelegramId = null, bool TelegramSummary = false);
 
     const int MaxWaiting = 8;
     readonly List<BannerItem> waitingBanners = new();
     BannerItem? currentBanner;
 
     void Toast(string name, string title, string body = "", string glyph = "\uE946",
-        int ms = 3400, bool important = false, string? noteId = null)
+        int ms = 3400, bool important = false, string? noteId = null, uint? telegramId = null, bool telegramSummary = false)
     {
         if (closed || (Quiet && !important)) return;
         bool windows = glyph == "\uEA8F" && !important;
-        bool system = windows || glyph is "\uE717" or "\uE896";
+        bool system = windows || telegramId.HasValue || telegramSummary || glyph is "\uE717" or "\uE896";
         if (windows && S.Private)
             (name, title, body) = ("Windows", "Новое уведомление", "Содержимое скрыто");
 
         var kind = important ? BannerKind.Important :
             system ? BannerKind.SystemAlert : BannerKind.Transient;
         if (kind == BannerKind.Transient && (hidden || Miniature)) return;
-        var item = new BannerItem(kind, name, title, body, glyph, ms, NoteId:noteId);
+        var item = new BannerItem(kind, name, title, body, glyph, ms, NoteId:noteId,
+            TelegramId:telegramId, TelegramSummary:telegramSummary);
         if (!system && !important)
         {
             if (currentBanner?.Kind is not (BannerKind.Important or BannerKind.SystemAlert))
@@ -64,7 +66,8 @@ public partial class TopWindow
     void ShowClip(ClipboardPreview item)
     {
         if (closed) return;
-        if (!S.ShowClipboard || hidden || Quiet || Miniature)
+        if (!S.ShowClipboard || hidden || Quiet || Miniature ||
+            (tab == 26 && telegramDirect?.State != TelegramDirect.Stage.Ready))
         {
             ClearClip();
             return;
@@ -90,12 +93,15 @@ public partial class TopWindow
         {
             bool brief = item.Kind == BannerKind.Clipboard;
             string summary = brief ? item.Body
-                : item.Name + "   ·   " + (item.Title.Length > 0 ? item.Title : item.Body);
+                : item.Name + "   ·   " + item.Title;
+            bool showDetails = !brief && item.Body.Length > 0;
             Inline.HorizontalAlignment = brief ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
             Inline.MaxWidth = brief ? 245 : 400;
             Inline.Height = brief ? 34 : 42;
             InlineImage.Height = brief ? 24 : 34;
             InlineText.Text = summary;
+            InlineDetail.Text = showDetails ? item.Body : "";
+            InlineDetail.Visibility = showDetails ? Visible : Collapsed;
             InlineImage.Source = item.Preview;
             InlineImage.Visibility = item.Preview == null ? Collapsed : Visible;
             Inline.Visibility = Visible;
@@ -120,6 +126,7 @@ public partial class TopWindow
         else
         {
             SourceName.Text = item.Name;
+            RefreshNoticeSensors();
             Headline.Text = item.Title.Length > 0 ? item.Title : item.Body;
             Detail.Text = item.Title.Length > 0 ? item.Body : "";
             string color = item.Glyph switch
@@ -135,6 +142,18 @@ public partial class TopWindow
             NoticeBadge.Background = Paint("#33" + color);
             NoticeIcon.Foreground = Paint("#" + color);
             NoticeIcon.Text = item.Glyph;
+            NoticeIcon.FontFamily = Symbols;
+            NoticeIcon.FontSize = 21;
+            NoticeBadge.CornerRadius = new CornerRadius(13);
+            if (item.TelegramId is { } id && telegram.Items.FirstOrDefault(x => x.Id == id) is { } message)
+            {
+                NoticeBadge.Background = TelegramAvatar(message);
+                NoticeBadge.CornerRadius = new CornerRadius(24);
+                NoticeIcon.FontFamily = message.Redacted ? Symbols : FontFamily;
+                NoticeIcon.Text = message.Redacted ? item.Glyph : message.Initials;
+                NoticeIcon.FontSize = 17;
+                NoticeIcon.Foreground = Brushes.White;
+            }
             NoticeIcon.Visibility = item.Preview == null ? Visible : Collapsed;
             NoticeImage.Source = item.Preview;
             NoticeImage.Visibility = item.Preview == null ? Collapsed : Visible;
@@ -144,6 +163,14 @@ public partial class TopWindow
         banner.Start();
     }
 
+    void RefreshNoticeSensors()
+    {
+        bool telegramBanner = currentBanner is { TelegramSummary: true } || currentBanner?.TelegramId.HasValue == true;
+        NoticeMic.Visibility = telegramBanner && status.Mic ? Visible : Collapsed;
+        NoticeMic.Foreground = MicTint;
+        NoticeCamera.Visibility = telegramBanner && status.Camera ? Visible : Collapsed;
+    }
+
     void RemoveBanner()
     {
         banner.Stop();
@@ -151,7 +178,7 @@ public partial class TopWindow
         Inline.Visibility = InlineImage.Visibility = NoticeImage.Visibility = Collapsed;
         InlineImage.Source = NoticeImage.Source = null;
         PeekTile.Background = null; PeekText.Text = "";
-        Headline.Text = Detail.Text = InlineText.Text = SourceName.Text = NoticeIcon.Text = "";
+        Headline.Text = Detail.Text = InlineText.Text = InlineDetail.Text = SourceName.Text = NoticeIcon.Text = "";
     }
 
     void PauseBanners()

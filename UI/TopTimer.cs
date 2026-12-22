@@ -58,6 +58,7 @@ public partial class TopWindow
     void AfterTimerChange()
     {
         Change();ArmTimer();Compact();if(tab==1)UpdatePage();
+        RefreshPart(TimerPart);
     }
     void ResetTimer()
     {
@@ -111,7 +112,12 @@ public partial class TopWindow
             quick.Add((m*60,button));presets.Children.Add(button);
         }
         presets.Margin=new(0,0,0,5);
-        var pages=Row(Primary("Таймер",()=>Page(1),124),B("Секундомер",()=>Page(14),124));
+        var timerTab=Primary("Таймер",()=>Page(1),124);
+        var watchTab=B("Секундомер",()=>Page(14),124);
+        PullFrom(timerTab,TimerPart);
+        PullFrom(toggle,TimerPart);
+        PullFrom(watchTab,WatchPart);
+        var pages=Row(timerTab,watchTab);
         panel.Children.Add(pages);panel.Children.Add(area);panel.Children.Add(presets);
         panel.Children.Add(Row(toggle,reset));
         Footer.Text="Колёсико, перетаскивание или ввод цифр";

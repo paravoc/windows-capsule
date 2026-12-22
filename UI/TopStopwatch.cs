@@ -47,6 +47,7 @@ public partial class TopWindow
     {
         watchBeat.Stop();
         if(stopwatch.IsRunning)ArmWatch();
+        RefreshPart(WatchPart);
         Compact();
         if(tab==14)UpdatePage();
     }
@@ -62,6 +63,7 @@ public partial class TopWindow
     {
         watchBeat.Stop();
         if(closed || !stopwatch.IsRunning)return;
+        RefreshPart(WatchPart);
         if(!hidden && form==Form.Compact && WatchChip.Visibility==Visibility.Visible)
         {
             var value=WatchText;
@@ -93,7 +95,13 @@ public partial class TopWindow
         var toggle=B("",ToggleWatch,202,null,13);
         var reset=B("Сброс",ResetWatch,150);
         toggle.Height=reset.Height=35;
-        panel.Children.Add(Row(B("Таймер",()=>Page(1),124),Primary("Секундомер",()=>Page(14),124)));
+        var timerTab=B("Таймер",()=>Page(1),124);
+        var watchTab=Primary("Секундомер",()=>Page(14),124);
+        PullFrom(timerTab,TimerPart);
+        PullFrom(watchTab,WatchPart);
+        PullFrom(card,WatchPart);
+        PullFrom(toggle,WatchPart);
+        panel.Children.Add(Row(timerTab,watchTab));
         panel.Children.Add(card);
         panel.Children.Add(Row(toggle,reset));
         int previous=-1;

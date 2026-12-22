@@ -6,6 +6,7 @@
 !LICENSE
 !PresentMon-LICENSE.txt
 !THIRD-PARTY-NOTICES.txt
+!licenses/*.txt
 !app.manifest
 !App.xaml
 !App.xaml.cs

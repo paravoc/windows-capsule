@@ -12,14 +12,28 @@ public partial class TopWindow
     bool revealing,blockHover;
     long revealFrame;
     double originWidth,originHeight,revealWidth,revealHeight,revealTime,revealDuration;
-    Rect gripArea;
+    Rect gripArea=Rect.Empty;
+    readonly System.Windows.Threading.DispatcherTimer hoverSeam=Every(40);
     readonly ScaleTransform panelZoom=new(),stripZoom=new();
 
     void InitHover()
     {
+        hoverSeam.Tick+=(_,_)=>{
+            if(Island.IsMouseOver){hoverSeam.Stop();return;}
+            CheckHoverExit(CursorOnScreen());
+        };
         Island.MouseEnter+=(_,e)=>{
+            hoverSeam.Stop();
             pinBeat.Stop();
             if(App.Checking || e.LeftButton==MouseButtonState.Pressed)return;
+            if(form==Form.Compact && (ExtraHost.IsMouseOver || SideExtra.IsMouseOver))return;
+            if(SideCapsule.IsVisible && form==Form.Compact)
+            {
+                if(SideTelegram.IsMouseOver || SideWatch.IsMouseOver || lastMode=="note" && SideActivity.IsMouseOver)return;
+                HoverAt(true,false);
+                return;
+            }
+            if(TelegramChip.IsVisible && new Rect(TelegramChip.RenderSize).Contains(e.GetPosition(TelegramChip)))return;
             var p=e.GetPosition(Strip);
             bool inside=new Rect(Strip.RenderSize).Contains(p);
             double clockWidth=ClockArea.ActualWidth;
@@ -30,26 +44,53 @@ public partial class TopWindow
             if(!App.Checking && e.LeftButton==MouseButtonState.Released && (lastMode=="note" || stopwatch.IsRunning))
                 HoverAt(true,false);
         };
+        SideClock.MouseEnter+=(_,e)=>{
+            if(!App.Checking && e.LeftButton==MouseButtonState.Released)HoverAt(true,false);
+        };
         Island.MouseLeave+=(_,_)=>{
             blockHover=false;
             wheelRemainder=0;
             SyncPinCycle();
-            if(!App.Checking)LeaveIsland();
+            if(!App.Checking)CheckHoverExit(CursorOnScreen());
         };
         // A dial or button can keep capture while the pointer is outside the window.
         Island.AddHandler(Mouse.LostMouseCaptureEvent,new MouseEventHandler((_,_)=>{
-            if(!App.Checking && !Island.IsMouseOver)LeaveIsland();
+            if(!App.Checking && !Island.IsMouseOver)CheckHoverExit(CursorOnScreen());
         }),true);
         Island.PreviewMouseLeftButtonDown+=(_,e)=>{
             // A press on the original grip must never hit a button growing under it.
             if(revealing && form==Form.Open && !pinned && gripArea.Contains(PointToScreen(e.GetPosition(this))))
-                StartDrag(Strip,e);
+                StartDrag(shownSide?SideStrip:Strip,e);
         };
+    }
+
+    static Point CursorOnScreen()
+    {
+        var cursor=System.Windows.Forms.Cursor.Position;
+        return new Point(cursor.X,cursor.Y);
+    }
+
+    void CheckHoverExit(Point cursor)
+    {
+        // Round-off or an animation frame can momentarily move WPF's hit target.
+        // Keep the original top-edge grip valid until the pointer really moves away.
+        if(form==Form.Open && !pinned && (sideY==-1 || sideX!=0) && !gripArea.IsEmpty)
+        {
+            var seam=gripArea;
+            seam.Inflate(2,2);
+            if(seam.Contains(cursor))
+            {
+                if(!App.Checking)hoverSeam.Start();
+                return;
+            }
+        }
+        hoverSeam.Stop();
+        LeaveIsland();
     }
 
     void HoverAt(bool clock,bool watch)
     {
-        if(blockHover || closed || hidden || Miniature || origin.HasValue || form!=Form.Compact)return;
+        if(pull!=null || blockHover || closed || hidden || Miniature || origin.HasValue || form!=Form.Compact)return;
         if(watch || (!clock && lastMode=="note"))return;
         if(!revealing)
             gripArea=new Rect(Island.PointToScreen(new Point()),Island.PointToScreen(new Point(Island.ActualWidth,Island.ActualHeight)));
@@ -58,7 +99,7 @@ public partial class TopWindow
 
     void LeaveIsland()
     {
-        if(form==Form.Open && !pinned && !moving && !origin.HasValue && !Island.IsMouseCaptureWithin)
+        if(form==Form.Open && pull==null && !pinned && !moving && !origin.HasValue && !Island.IsMouseCaptureWithin)
             ClosePanel();
     }
 
@@ -69,18 +110,21 @@ public partial class TopWindow
         Tween(Island,WidthProperty,originWidth,0,true);
         Tween(Island,HeightProperty,originHeight,0,true);
         revealWidth=width;revealHeight=height;
-        double distance=Math.Clamp(Math.Abs(height-originHeight)/(318*Scale),0,1);
+        double distance=shownSide
+            ? Math.Clamp(Math.Abs(width-originWidth)/(374*Scale),0,1)
+            : Math.Clamp(Math.Abs(height-originHeight)/(318*Scale),0,1);
         revealDuration=(open?OpenMs:CloseMs)*Math.Max(.38,Math.Sqrt(distance));
         revealTime=0;
-        foreach(var layer in new[]{PanelView,Capsule,Peek,Notice})
+        var compact=CompactLayer;
+        foreach(var layer in new[]{PanelView,Capsule,SideCapsule,Peek,Notice})
         {
             layer.BeginAnimation(OpacityProperty,null);
-            layer.Visibility=layer==PanelView || layer==Capsule?Visible:Collapsed;
-            layer.IsHitTestVisible=open?layer==PanelView:layer==Capsule;
+            layer.Visibility=layer==PanelView || layer==compact?Visible:Collapsed;
+            layer.IsHitTestVisible=open?layer==PanelView:layer==compact;
         }
-        PanelView.RenderTransformOrigin=Capsule.RenderTransformOrigin=new Point(.5,.5);
+        PanelView.RenderTransformOrigin=compact.RenderTransformOrigin=new Point(.5,.5);
         PanelView.RenderTransform=panelZoom;
-        Capsule.RenderTransform=stripZoom;
+        compact.RenderTransform=stripZoom;
         PanelView.CacheMode??=new BitmapCache();
         BlendPanel();
         if(Math.Abs(originHeight-height)<.1 && Math.Abs(originWidth-width)<.1)
@@ -136,24 +180,27 @@ public partial class TopWindow
         StopReveal();
         Island.Width=revealWidth;Island.Height=revealHeight;
         bool open=form==Form.Open;
+        var compact=CompactLayer;
         PanelView.Opacity=open?1:0;
-        Capsule.Opacity=open?0:1;
-        (open?Capsule:PanelView).Visibility=Collapsed;
-        PanelView.RenderTransform=Capsule.RenderTransform=Transform.Identity;
+        compact.Opacity=open?0:1;
+        (open?compact:PanelView).Visibility=Collapsed;
+        PanelView.RenderTransform=compact.RenderTransform=Transform.Identity;
     }
 
     void BlendPanel()
     {
         // Deriving both layers from the current height keeps the crossfade reversible.
-        double t=Math.Clamp((Island.Height/Scale-34)/318,0,1);
+        double axis=shownSide?Island.Width/Scale:Island.Height/Scale;
+        double minimum=shownSide?50:34;
+        double t=Math.Clamp((axis-minimum)/(shownSide?374:318),0,1);
         static double Smooth(double u)
         {
             u=Math.Clamp(u,0,1);
             return u*u*(3-2*u);
         }
-        panelZoom.ScaleX=panelZoom.ScaleY=Math.Clamp(Island.Height/PanelView.Height,.01,1.012);
-        stripZoom.ScaleX=stripZoom.ScaleY=Math.Min(1,Island.Height/(34*Scale))*(1-.28*t);
+        panelZoom.ScaleX=panelZoom.ScaleY=Math.Clamp(shownSide?Island.Width/PanelView.Width:Island.Height/PanelView.Height,.01,1.012);
+        stripZoom.ScaleX=stripZoom.ScaleY=Math.Min(1,axis/minimum)*(1-.28*t);
         PanelView.Opacity=Smooth((t-.15)/.56);
-        Capsule.Opacity=1-Smooth(t/.41);
+        CompactLayer.Opacity=1-Smooth(t/.41);
     }
 }

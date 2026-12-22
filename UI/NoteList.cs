@@ -27,6 +27,7 @@ public partial class TopWindow
         archive.Height=32;archive.Background=archiveOpen?NoteFill:Paint("#1C1C1F");
         archive.Foreground=archiveOpen?NoteInk:Brushes.White;
         var add=GoldButton("+  Новая",()=>OpenNote(new IslandNote()),87);
+        PullFrom(add,NewNotePart);
         add.Margin=new Thickness(6,0,0,0);add.Height=32;
         var header=Pair(field,Row(archive,add));
         header.Margin=new Thickness(2,0,2,7);
@@ -73,6 +74,7 @@ public partial class TopWindow
                 stamp.Margin=new Thickness(9,0,5,0);
                 var content=Pair(text,stamp);
                 var open=NoteRow(content,()=>OpenNote(note),note.Title);
+                if(!archiveOpen)PullFrom(open,NotePart(note));
                 var restore=Icon("\uE7A7","Восстановить",()=>ArchiveNote(note),30,14);
                 restore.Foreground=Mint;
                 var item=Pair(open,archiveOpen?restore:pin);

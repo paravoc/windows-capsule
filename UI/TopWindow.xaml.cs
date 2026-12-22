@@ -31,6 +31,7 @@ public partial class TopWindow : Window
         ("\uE80F","Главная"),("\uE916","Таймер"),("\uE708","Тишина"),("\uE9D9","Итоги"),
         ("\uECA5","Полка"),("\uE8A5","Заметки"),("\uE7FC","Игра"),("\uE790","Дизайн"),("\uE713","Опции")];
     Button micBtn=null!, camBtn=null!, pinBtn=null!, playBtn=null!, likeBtn=null!;
+    readonly Button idleMixer, playerMixer, idleBell, idleTelegram;
     bool pinned, reading, closed, hidden, existing, dirty, primed, moving;
     int tickNo, tab;
     string foreground="", lastSong="";
@@ -64,6 +65,7 @@ public partial class TopWindow : Window
     {
         InitializeComponent();
         InitMotion();
+        InitWidgets();
         // The clipped background stays alive as the foreground layers trade places.
         Crop.Children.Insert(0,snow);
         timerBeat.Tick+=(_,_)=>TimerStep();
@@ -80,30 +82,32 @@ public partial class TopWindow : Window
         Commands.Children.Add(micBtn=Icon("\uE720","Микрофон и программы",()=>Page(10),21,12));
         Commands.Children.Add(camBtn=Icon("\uE722","Устройства",()=>Page(10),21,12));
         Commands.Children.Add(pinBtn=Icon("\uE718","Закрепить",()=>Pin(!pinned),21,12));
-        Commands.Children.Add(Icon("\uE7A8","Снимок области",Snip,21,12));
+        Commands.Children.Add(PullButton(Icon("\uE7A8","Снимок области",Snip,21,12),SnipPart));
         Commands.Children.Add(Icon("\uE921","Свернуть",ClosePanel,19,11));
         Commands.Children.Add(Icon("\uE711","Выход",()=>((App)Application.Current).ExitApp(),19,10));
         for(int i=0;i<4;i++) Beat.Children.Add(new Border {Background=Brushes.White,Width=2,Height=6+i%3*3,CornerRadius=new(1),Margin=new(.8,0,.8,0)});
-        Transport.Children.Add(Icon("\uE8B1","Перемешать",()=>Send("shuffle"),31,14));
+        Transport.Children.Add(PullButton(Icon("\uE8B1","Перемешать",()=>Send("shuffle"),31,14),ShufflePart));
         Transport.Children.Add(likeBtn=Icon("\uEB51","Избранное",Like,31,15));
-        Transport.Children.Add(Icon("\uE892","Назад",()=>Send("back"),54,17));
+        Transport.Children.Add(PullButton(Icon("\uE892","Назад",()=>Send("back"),54,17),PreviousPart));
         Transport.Children.Add(playBtn=Icon("\uE768","Пауза или воспроизведение",()=>Send("play"),39,16));
         playBtn.Height=39; playBtn.Foreground=Brushes.Black; playBtn.Background=Brushes.White;
-        Transport.Children.Add(Icon("\uE893","Вперёд",()=>Send("next"),54,17));
-        var sound=Icon("\uE767","Звук · колёсико меняет громкость",()=>Page(10),31,14);
-        sound.PreviewMouseWheel+=Wheel;
-        Transport.Children.Add(sound);
-        Transport.Children.Add(Icon("\uE8FD","Плейлист",()=>Page(11),31,15));
-        Transport.Children.Add(Icon("\uE8EE","Повтор трека",()=>Send("repeat"),31,15));
-        IdleActions.Children.Add(Icon("\uEA8F","Уведомления",()=>Page(9),42,15));
-        IdleActions.Children.Add(Icon("\uEB51","Избранное",()=>Page(11),42,15));
-        IdleActions.Children.Add(Icon("\uE767","Аудиоустройства",()=>Page(10),42,15));
-        IdleActions.Children.Add(Icon("\uE8EF","Инструменты",()=>Page(12),42,15));
+        Transport.Children.Add(PullButton(Icon("\uE893","Вперёд",()=>Send("next"),54,17),NextPart));
+        Transport.Children.Add(playerMixer=MixerShortcut());
+        Transport.Children.Add(PullButton(Icon("\uE8FD","Плейлист",()=>Page(11),31,15),LikesPart));
+        Transport.Children.Add(PullButton(Icon("\uE8EE","Повтор трека",()=>Send("repeat"),31,15),RepeatPart));
+        IdleActions.Children.Add(idleBell=Icon("\uEA8F","Уведомления",()=>Page(9),42,15));
+        idleTelegram=Icon("\uE724", "Telegram Desktop · Ctrl + Alt + G", OpenTelegram, 42, 16);
+        idleTelegram.Foreground=TelegramBlue;
+        IdleActions.Children.Add(idleTelegram);
+        IdleActions.Children.Add(idleMixer=MixerShortcut());
+        IdleActions.Children.Add(PullButton(Icon("\uEB51","Избранное",()=>Page(11),42,15),LikesPart));
+        IdleActions.Children.Add(PullButton(Icon("\uE8EF","Инструменты",()=>Page(12),42,15),ToolsPart));
         Timeline.MouseLeftButtonDown+=(_,e)=>Send("seek",e.GetPosition(Timeline).X/Math.Max(1,Timeline.ActualWidth));
         UsageCard.MouseLeftButtonUp+=(_,_)=>Page(3);
-        Output.MouseLeftButtonUp+=(_,_)=>Page(10); Output.PreviewMouseWheel+=Wheel;
-        Footer.Cursor=Cursors.Hand; Footer.MouseLeftButtonUp+=(_,_)=>{if(tab==5)Page(0);else if(tab!=1)Page(tab>8?0:12);};
+        Output.MouseLeftButtonUp+=(_,_)=>Page(27); Output.PreviewMouseWheel+=Wheel;
+        Footer.Cursor=Cursors.Hand; Footer.MouseLeftButtonUp+=(_,_)=>{if(tab==fromPreferences)Page(8);else if(tab==5)Page(0);else if(tab!=1)Page(tab>8?0:12);};
         InitHover();
+        InitPulls();
         Island.MouseRightButtonUp+=(_,e)=>{e.Handled=true; Expand(true,8);};
         PreviewKeyDown+=NoteKeys;
         Peek.MouseLeftButtonUp+=(_,_)=>ClearClip();
@@ -114,8 +118,8 @@ public partial class TopWindow : Window
         DragOver+=(_,e)=>{e.Effects=e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled=true; };
         Drop+=(_,e)=>{ if(e.Data.GetData(DataFormats.FileDrop) is string[] files){App.FileTray.Add(files); Expand(true,4);} };
         App.Media.MediaUpdated+=OnMusic;
-        App.Notifications.Toast+=n=>Dispatcher.BeginInvoke(()=>Toast(n.App,n.Title,n.Body,"\uEA8F"));
-        App.Discord.MemberJoined+=m=>Dispatcher.BeginInvoke(()=>Toast("Discord",S.Private?"Участник вошёл в канал":m.Name,"Голосовой канал","\uE717"));
+        App.Notifications.Toast+=ReceiveNotification;
+        InitTelegramDirect();
         pulse.Tick+=(_,_)=>Tick();
         SourceInitialized+=(_,_)=>{ if(!App.Checking) BindKeys(); };
         if(!App.Checking)
@@ -123,6 +127,7 @@ public partial class TopWindow : Window
             existing=LiveStatus.HasStoreIsland(); Place();
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=OnDisplays;
             Loaded+=(_,_)=>{Place(); Watch(); WatchClipboard(); Tick(); pulse.Start(); sensorPulse.Start();};
+            StartUpdates();
         }
         sensorPulse.Tick+=(_,_)=>PollCapture();
         ApplyLook(); Page(0); UpdateTime(); Compact(true);
@@ -146,9 +151,12 @@ public partial class TopWindow : Window
     }
     void ClosePanel()
     {
+        if(pull?.Origin==null)CancelPull();
+        hoverSeam.Stop();
         blockHover=Island.IsMouseOver;
         PauseBanners();
         Keyboard.ClearFocus();Pin(false);
+        ClearSeenTelegram();
         // Keep the actual page on screen as it shrinks. Rebuild Home on the next visit.
         if(tab==5){LeaveNotes();RefreshNotes();}
         Compact(false,true);PumpBanners();
@@ -158,7 +166,8 @@ public partial class TopWindow : Window
         string[] colors=["#000000","#10131A","#111D1D","#231429","#201615","#131C29","#101F15","#222222","#06030C"];
         S.Look=Math.Clamp(S.Look,0,colors.Length-1);
         SetTints();
-        Island.Background=Paint(colors[S.Look]);
+        Island.Background=Brushes.Transparent;
+        Crop.Background=Paint(colors[S.Look]);
         Wallpaper.Background=null;
         if(S.Look==8 || S.Photo.Length>0)
         {

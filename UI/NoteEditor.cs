@@ -201,7 +201,7 @@ public partial class TopWindow
             if(!TimeOnly.TryParseExact(clock.Text.Trim(),["H:mm","HH:mm"],System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.None,out var time))
             { Footer.Text="Проверь время   ·   ЧЧ:ММ";clock.Focus();return; }
-            var date=DateTime.Today.Add(time.ToTimeSpan());
+            var date=(note.RemindAt?.Date??DateTime.Today).Add(time.ToTimeSpan());
             SetNoteAlarm(note,date<=DateTime.Now?date.AddDays(1):date);
         }
         clock.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;SetTime();}};

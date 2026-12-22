@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using DynamicIsland.Core;
 
 namespace DynamicIsland.UI;
 
@@ -72,6 +73,54 @@ internal sealed class SnowScene : FrameworkElement
     }
 
     bool active,animated,busy;
+    Conditions? forecast;
+    internal Conditions? Forecast
+    {
+        get=>forecast;
+        set{if(value==forecast)return;forecast=value;InvalidateVisual();}
+    }
+    static readonly Pen RainPen=new(new SolidColorBrush(Color.FromArgb(146,138,209,255)),.95);
+    static readonly SolidColorBrush SteamCloud=new(Color.FromArgb(24,178,203,225));
+    static readonly SolidColorBrush Sunbeam=new(Color.FromArgb(36,255,194,81));
+    void DrawWeather(DrawingContext dc,Conditions sky,double w,double h,double t,double quiet)
+    {
+        double strength=(1-.38*quiet)*(h<60?1:.6);
+        dc.PushOpacity(strength);
+        if(sky.Sky is Sky.Rain or Sky.Thunder)
+        {
+            foreach(var d in distant)
+            {
+                double x=w/2+d.x+sway.X*d.r;
+                if(x<0 || x>w+5)continue;
+                double y=(d.y+t*(60+6*d.speed))%380-8+sway.Y*d.r;
+                if(y>h)continue;
+                dc.DrawLine(RainPen,new(x,y),new(x-2*d.r,y+7*d.r));
+            }
+        }
+        else if(sky.Sky is Sky.Cloud or Sky.Mist)
+        {
+            for(int i=0;i<7;i++)
+            {
+                double x=((w+138)*i/7+t*(i%3+3))%(w+138)-69;
+                dc.DrawEllipse(SteamCloud,null,new(x+sway.X,h+2+Math.Sin(t*.35+i)*3),42+i*3,7+i%4*2);
+            }
+        }
+        else if(sky.Day)
+        {
+            for(int i=0;i<4;i++)
+            {
+                double r=6+i*5+Math.Sin(t*.78)*1.5;
+                dc.DrawEllipse(Sunbeam,null,new(w-15+sway.X,1),r,r);
+            }
+        }
+        else foreach(var d in distant)
+        {
+            double x=w/2+d.x+sway.X*d.r;
+            if(x<0 || x>w || d.y>h)continue;
+            dc.DrawEllipse(Ink[(int)(13+9*Math.Sin(t*1.35+d.phase))],null,new(x,d.y),d.r,d.r);
+        }
+        dc.Pop();
+    }
     readonly ScaleTransform units=new();
     double elapsed;
     Vector sway;
@@ -142,6 +191,12 @@ internal sealed class SnowScene : FrameworkElement
             return (idle+(activity-idle)*quiet)*(1-spread);
         }
         dc.PushTransform(units);
+        if(forecast is {} sky && sky.Sky!=Sky.Snow)
+        {
+            DrawWeather(dc,sky,w,h,t,quiet);
+            dc.Pop();
+            return;
+        }
         void DrawCrystal(double x,double y,double size,double angle,double alpha)
         {
             int ink=(int)Math.Clamp(alpha*32,0,31);

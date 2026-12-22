@@ -24,6 +24,7 @@ public class MediaService : IDisposable
     private GlobalSystemMediaTransportControlsSessionManager? _mgr;
     private string _artKey = "";
     private byte[]? _artCache;
+    private long _nextArt;
     private System.Windows.Threading.DispatcherTimer? _timer;
     private int _polling;
 
@@ -73,10 +74,12 @@ public class MediaService : IDisposable
                 if (_seek is {} seek && seek.name == info.Title && seek.old == info.PosAt && info.Playing)
                 { info.PosAt = seek.at; info.Pos = seek.pos; }
                 else _seek = null;
-                var key = info.Title + "|" + info.Artist;
-                if (key != _artKey)
+                var key = info.Aumid + "|" + info.Title + "|" + info.Artist;
+                if (key != _artKey || (_artCache==null && props.Thumbnail!=null && Environment.TickCount64>=_nextArt))
                 {
                     _artKey = key;
+                    _artCache = null;
+                    _nextArt = Environment.TickCount64+3500;
                     _artCache = await ReadThumbAsync(props.Thumbnail);
                 }
                 info.Art = _artCache;

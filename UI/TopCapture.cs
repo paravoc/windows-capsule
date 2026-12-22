@@ -50,7 +50,7 @@ public partial class TopWindow
             old.MicStopped==next.MicStopped && old.CameraStopped==next.CameraStopped &&
             next.Microphones.SequenceEqual(old.Microphones) && next.Cameras.SequenceEqual(old.Cameras))return;
         status=status with {Mic=next.Mic,Camera=next.Camera,Capture=next};
-        RefreshCapture();Compact();
+        RefreshCapture();RefreshNoticeSensors();Compact();
         if(form==Form.Open && tab==10)UpdatePage();
     }
     void SetTints()
@@ -59,15 +59,17 @@ public partial class TopWindow
         Ram.Foreground=S.Tint?Violet:Gray;
         Output.Foreground=S.Tint?Blue:Gray;
         Power.Foreground=S.Tint?Amber:Gray;
-        Fill.Background=S.Tint?MusicBrush:Brushes.White;
         ProgramTime.Foreground=S.Tint?Blue:Brushes.White;
         ProgramSymbol.Foreground=S.Tint?Blue:Gray;
         RefreshNotes();
+        Brush[] idleColors = [Amber, TelegramBlue, Blue, Pink, Violet];
         for(int i=0;i<IdleActions.Children.Count;i++)
-            ((Button)IdleActions.Children[i]).Foreground=S.Tint?(new[]{Amber,Pink,Blue,Violet})[i]:Gray;
-        for(int i=0;i<Beat.Children.Count;i++)
-            ((Border)Beat.Children[i]).Background=S.Tint?(new[]{Blue,Violet,Pink,Amber})[i]:Brushes.White;
+            ((Button)IdleActions.Children[i]).Foreground=S.Tint && i < idleColors.Length ? idleColors[i] : Gray;
+        playerMixer.Foreground=idleMixer.Foreground=S.Tint?Blue:Brushes.White;
+        playerMixer.Background=idleMixer.Background=Paint(S.Tint?"#162C42":"#29292D");
         if(!showingArt)Cover.Background=S.Tint?MusicBrush:Paint("#222225");
+        ApplyAlbum();
+        ShowDeviceSummary();
         MicCore.Fill=MicLine.Stroke=AltMic.Foreground=MicTint;
         MicShape.Visibility=S.MicSymbol==0?Visible:Collapsed;
         AltMic.Visibility=S.MicSymbol==0?Collapsed:Visible;
@@ -142,33 +144,44 @@ public partial class TopWindow
     }
     readonly SnowScene snow=new();
     bool busyStrip;
-    void DisplaySnow()=>snow.Set(S.Snow && !hidden && !closed,Motion,Scale,busyStrip || form!=Form.Compact);
+    void DisplaySnow()
+    {
+        snow.Forecast=S.WeatherScene?weatherNow:null;
+        snow.Set(S.Snow && !hidden && !closed,Motion,Scale,busyStrip || form!=Form.Compact);
+    }
     void Compact(bool snap=false,bool force=false)
     {
         bool mini=Miniature;
         var c=status.Capture;
         bool mic=status.Mic,cam=status.Camera;
-        bool music=!mini && media.Playing && !mic && !cam;
+        bool music=!mini && media.Playing && !Detached(MusicPart) && !mic && !cam;
+        bool timer=Running && !Detached(TimerPart);
         LightsFor(mic,cam,!music,snap);
         var now=DateTime.Now;
         bool fps=S.ShowGameFps && gameFps>0 && status.GamePid!=0;
+        bool hasPing=GameMilliseconds>0;
         var owner=mic?ShortOwner(c.Microphones):cam?ShortOwner(c.Cameras):"";
-        bool name=S.ShowNames && owner!="" && (now<showOwnerUntil || (!Running && !fps));
+        bool name=S.ShowNames && owner!="" && (now<showOwnerUntil || (!timer && !fps && !hasPing));
         bool recentMic=c.MicStopped>c.CameraStopped;
         var stopped=recentMic?c.MicStopped:c.CameraStopped;
         var last=recentMic?c.RecentMic:c.RecentCamera;
         bool done=S.ShowNames && !cam && !mic && last!="" && now>=stopped && (now-stopped).TotalMilliseconds<1050;
-        string text=name?owner:done?last:Running?TimerText:fps?$"{gameFps} FPS":Quiet?"Тише":"";
-        string mode=name?"owner":done?"done":Running?"time":fps?"fps":Quiet?"quiet":"";
-        bool watch=stopwatch.IsRunning && !mini;
+        string text=name?owner:done?last:timer?TimerText:fps?$"{gameFps} FPS":hasPing?"":Quiet?"Тише":"";
+        string mode=name?"owner":done?"done":timer?"time":fps?"fps":hasPing?"ping":Quiet?"quiet":"";
+        bool watch=stopwatch.IsRunning && !mini && !Detached(WatchPart);
         if(mode=="" && !mini && !watch && !mic && !cam && !music && status.GamePid==0 && compactNote!=null)
         {
             text=compactNote.Title;
             mode="note";
         }
         bool note=mode=="note";
+        bool messages=!mini && TelegramEnabled && telegram.Unseen>0;
+        TelegramChip.Visibility=messages?Visible:Collapsed;
+        TelegramChip.Width=telegram.Unseen>=10?48:42;
+        TelegramCount.Text=messages?telegram.Unseen.ToString():"";
+        TelegramGlyph.Foreground=S.Tint?TelegramBlue:Brushes.White;
         if(mini)text=mode="";
-        busyStrip=watch || mic || cam || music || mode!="" || (!mini && status.GamePid!=0);
+        busyStrip=watch || mic || cam || music || messages || mode!="" || (!mini && status.GamePid!=0);
         bool timerArc=mode=="time" && !mic && !cam && !music;
         MiniTimer.Visibility=timerArc?Visible:Collapsed;
         if(timerArc)
@@ -176,22 +189,26 @@ public partial class TopWindow
             MiniSweep.Stroke=S.Tint?Amber:Brushes.White;
             MiniSweep.Data=Ring(Math.Clamp((int)Math.Round(100d*Remaining/DurationSeconds),1,100));
         }
-        var accent=name?(mic?MicTint:Green):done?Gray:Running?Amber:fps?Mint:Violet;
+        var accent=name?(mic?MicTint:Green):done?Gray:timer?Amber:fps?Mint:Violet;
         ActivityIcon.FontFamily=note?Symbols:FontFamily;
         ActivityIcon.FontSize=note?11:14;
         ActivityIcon.Foreground=note?NoteInk:S.Tint || name?accent:Gray;
-        ActivityIcon.Text=note?"\uE718":mini||name||timerArc?"":done?"✓":Running?"◷":fps?"":Quiet?"☾":"";
+        ActivityIcon.Text=note?"\uE718":mini||name||timerArc?"":done?"✓":timer?"◷":fps||hasPing?"":Quiet?"☾":"";
         ActivityText.Foreground=done?Gray:name || (mode=="fps" && S.Tint)?accent:Brushes.White;
         ActivityTitles.Width=note?pinTextWidth:double.NaN;
         ActivityText.MaxWidth=note?125:140;
         ActivityText.FontFamily=name||done||note?FontFamily:new FontFamily("Consolas");
         ActivityText.Text=text;
-        Title=mode=="fps"?"Dynamic Island · "+text:"Dynamic Island";
+        Title=mode=="fps"?"Прилив · "+text:"Прилив";
         double middle=text.Length==0?0:note?pinTextWidth+29:mode=="fps"?79:timerArc?64:name||done?Math.Clamp(text.Length*8+(done?31:24),66,165):Math.Max(92,text.Length*8+27);
+        bool ping=PaintPing(mode is "fps" or "ping",fps);
+        if(ping)middle+=fps?44:62;
         bool quick=snap || (!force && form!=Form.Compact);
         var total=middle+DisplayWatch(watch,quick || mini);
         double width=120+(total>0?total-1.333333:0)+(!mini && mic && cam?16:0);
         if(total>0 && !mic && !cam && !music)width-=timerArc?22:43;
+        if(messages)width+=TelegramChip.Width-(total==0 && !mic && !cam && !music?22:0);
+        width+=Extras(quick,mini,mic,cam,messages,music,mode,watch);
         if(mode!=lastMode || quick)
         {
             EndPinSlide();
@@ -204,6 +221,23 @@ public partial class TopWindow
         Tween(Strip,WidthProperty,width,mini?FoldMs:262,quick,!mini);
         Tween(Capsule,WidthProperty,width*Scale,mini?FoldMs:262,quick,!mini);
         Capsule.Height=34*Scale;
-        if(force || form==Form.Compact)Shape(Form.Compact,width,34,snap);
+        SideActivity.Visibility=text.Length>0?Visible:Collapsed;
+        SideTimer.Visibility=timerArc?Visible:Collapsed;
+        SideActivity.Text=text;
+        SideActivity.ToolTip=text;
+        SideActivity.Foreground=ActivityText.Foreground;
+        SideWatch.Visibility=watch?Visible:Collapsed;
+        SideSensors.Visibility=mic||cam||music?Visible:Collapsed;
+        SideMic.Visibility=mic?Visible:Collapsed;
+        SideMic.Foreground=status.Capture.ActiveMuted==true?Gray:MicTint;
+        SideCam.Visibility=cam?Visible:Collapsed;
+        SideMusic.Visibility=music?Visible:Collapsed;
+        SideTelegram.Visibility=messages?Visible:Collapsed;
+        compactWidth=SideDocked?50:width;
+        compactHeight=SideDocked?Math.Max(76,48+(text.Length>0?19:0)+(ping?15:0)+(watch?20:0)+(mic||cam||music?25:0)+(messages?23:0)+
+            (SideExtra.Visibility==Visible?20:0)+(SideVpn.Visibility==Visible?14:0)+(SideWeather.Visibility==Visible?15:0)):34;
+        SideCapsule.Width=50*Scale;
+        SideCapsule.Height=compactHeight*Scale;
+        if(force || form==Form.Compact)Shape(Form.Compact,compactWidth,compactHeight,snap);
     }
 }

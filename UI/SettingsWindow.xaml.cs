@@ -27,16 +27,10 @@ public partial class SettingsWindow : Window
         _ramTimer.Start();
         UpdateRam();
 
-        // Discord RPC events may arrive on a background thread; marshal them to the UI.
-        Action discordStatusHandler = () => Dispatcher.Invoke(UpdateDiscordStatus);
-        App.Discord.StatusChanged += discordStatusHandler;
-        UpdateDiscordStatus();
-
         Closed += (_, _) =>
         {
             _ramTimer.Stop();
             App.Loc.Changed -= ApplyTexts;
-            App.Discord.StatusChanged -= discordStatusHandler;
         };
     }
 
@@ -120,10 +114,7 @@ public partial class SettingsWindow : Window
         ChkViewCal.IsChecked = s.ShowViewCalendar;
         ChkViewTray.IsChecked = s.ShowViewTray;
         ChkViewBt.IsChecked = s.ShowViewBt;
-        ChkViewDiscord.IsChecked = s.ShowViewDiscord;
 
-        TxtDiscordClientId.Text = s.DiscordClientId;
-        TxtDiscordClientSecret.Password = s.DiscordClientSecret;
 
         _loading = false;
     }
@@ -148,18 +139,9 @@ public partial class SettingsWindow : Window
         LblViewCal.Text = L.T("view.calendar");
         LblViewTray.Text = L.T("view.tray");
         LblViewBt.Text = L.T("view.bt");
-        LblViewDiscord.Text = L.T("view.discord");
         LblAbout.Text = L.T("settings.about").ToUpper(c);
         LblRam.Text = L.T("settings.ram");
         LblVersion.Text = L.T("settings.version");
-
-        LblDiscordSection.Text = L.T("settings.discord").ToUpper(c);
-        LblDiscordClientId.Text = L.T("settings.discord.clientid");
-        LblDiscordClientSecret.Text = L.T("settings.discord.clientsecret");
-        LblDiscordHint.Text = L.T("settings.discord.hint");
-        BtnDiscordRetry.Content = L.T("settings.discord.retry");
-        BtnDiscordSave.Content = L.T("settings.discord.save");
-        UpdateDiscordStatus();
 
         var themeNames = new Dictionary<string, string>
         {
@@ -202,36 +184,7 @@ public partial class SettingsWindow : Window
             s.ShowViewCalendar = ChkViewCal.IsChecked == true;
             s.ShowViewTray = ChkViewTray.IsChecked == true;
             s.ShowViewBt = ChkViewBt.IsChecked == true;
-            s.ShowViewDiscord = ChkViewDiscord.IsChecked == true;
         });
-    }
-
-    private async void BtnDiscordSave_Click(object sender, RoutedEventArgs e)
-    {
-        App.Settings.Update(s =>
-        {
-            s.DiscordClientId = TxtDiscordClientId.Text.Trim();
-            s.DiscordClientSecret = TxtDiscordClientSecret.Password.Trim();
-        });
-        await App.Discord.RetryAsync();
-    }
-
-    private async void BtnDiscordRetry_Click(object sender, RoutedEventArgs e) => await App.Discord.RetryAsync();
-
-    private void UpdateDiscordStatus()
-    {
-        var d = App.Discord;
-        var L = App.Loc;
-        if (d.IsAuthenticated)
-        {
-            DiscordStatusDot.Fill = new SolidColorBrush(Color.FromRgb(0x34, 0xC7, 0x59));
-            LblDiscordStatus.Text = string.Format(L.T("settings.discord.status.connected"), d.AuthenticatedUserName ?? "?");
-        }
-        else
-        {
-            DiscordStatusDot.Fill = new SolidColorBrush(Color.FromRgb(0x8E, 0x8E, 0x93));
-            LblDiscordStatus.Text = L.T("settings.discord.status.disconnected");
-        }
     }
 
     private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();

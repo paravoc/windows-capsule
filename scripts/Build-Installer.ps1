@@ -20,7 +20,7 @@ try {
         $dest = Join-Path $build $rid
         dotnet publish DynamicIsland.csproj -c Release -r $rid --self-contained true --no-restore -p:PublishSingleFile=false -o $dest
         if ($LASTEXITCODE) { throw "Publish failed for $rid" }
-        foreach ($file in @('DynamicIsland.exe','coreclr.dll','PresentationFramework.dll','hostfxr.dll','LICENSE','THIRD-PARTY-NOTICES.txt','PresentMon-LICENSE.txt')) {
+        foreach ($file in @('DynamicIsland.exe','coreclr.dll','PresentationFramework.dll','hostfxr.dll','LICENSE','THIRD-PARTY-NOTICES.txt','PresentMon-LICENSE.txt','tdjson.dll','libz.dll','QRCoder.dll','licenses/TDLib.txt','licenses/TDLib-native-packaging.txt','licenses/OpenSSL.txt','licenses/zlib.txt','licenses/QRCoder.txt')) {
             if (-not (Test-Path -LiteralPath "$dest/$file" -PathType Leaf)) { throw "Missing $rid/$file" }
         }
         $config = Get-Content -LiteralPath "$dest/DynamicIsland.runtimeconfig.json" -Raw | ConvertFrom-Json

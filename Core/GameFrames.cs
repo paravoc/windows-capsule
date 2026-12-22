@@ -49,6 +49,9 @@ internal sealed class GameFrames : IDisposable
             var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "DynamicIsland.Personal","PresentMon",Convert.ToHexString(fingerprint));
             Directory.CreateDirectory(dir);
+            var notice = Path.Combine(AppContext.BaseDirectory, "PresentMon-LICENSE.txt");
+            var cachedNotice = Path.Combine(dir, "PresentMon-LICENSE.txt");
+            if (File.Exists(notice) && !File.Exists(cachedNotice)) File.Copy(notice, cachedNotice);
             var client=Path.Combine(dir,Library);
             if(!File.Exists(client))
             {

@@ -5,22 +5,27 @@ namespace DynamicIsland.Core;
 
 public class SettingsService
 {
-    private static readonly string Dir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DynamicIsland.Personal");
-    private static readonly string FilePath = Path.Combine(Dir, "settings.json");
+    private readonly string? filePath;
     private readonly bool loadFailed;
 
     public AppSettings Current { get; private set; } = new();
 
     public event Action? Changed;
 
-    public SettingsService()
+    public SettingsService() : this(App.Checking ? null : Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DynamicIsland.Personal"))
     {
-        if (App.Checking) return;
+    }
+
+    // Checks use an in-memory instance or a disposable, isolated profile directory.
+    internal SettingsService(string? directory)
+    {
+        if (directory == null) return;
+        filePath = Path.Combine(directory, "settings.json");
         try
         {
-            if (File.Exists(FilePath))
-                Current = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? throw new JsonException();
+            using var json = JsonDocument.Parse(File.Exists(filePath) ? File.ReadAllText(filePath) : "{}");
+            Current = json.RootElement.Deserialize<AppSettings>() ?? throw new JsonException();
         }
         catch (Exception ex)
         {
@@ -43,13 +48,13 @@ public class SettingsService
 
     public bool TrySave()
     {
-        if (App.Checking) return true;
+        if (filePath == null) return true;
         if (loadFailed) return false;
         try
         {
-            Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(Current, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(FilePath + ".tmp", FilePath, true);
+            Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+            File.WriteAllText(filePath + ".tmp", JsonSerializer.Serialize(Current, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(filePath + ".tmp", filePath, true);
             return true;
         }
         catch (Exception ex)

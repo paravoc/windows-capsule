@@ -24,7 +24,6 @@ public partial class App : Application
     public static NotificationService Notifications { get; private set; } = null!;
     public static PresenceManager Presences { get; private set; } = null!;
     public static FileTrayService FileTray { get; private set; } = null!;
-    public static DiscordVoiceService Discord { get; private set; } = null!;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -56,6 +55,11 @@ public partial class App : Application
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
 
         Settings = new SettingsService();
+        if (!Checking && Settings.Current.AutoUpdate && UpdateService.TryInstall(automatic: true))
+        {
+            Shutdown();
+            return;
+        }
         Loc = new LocalizationService(Settings);
         Theme = new ThemeService(Settings);
         Media = new MediaService();
@@ -63,7 +67,6 @@ public partial class App : Application
         Notifications = new NotificationService();
         Presences = new PresenceManager();
         FileTray = new FileTrayService();
-        Discord = new DiscordVoiceService(Settings);
 
         if (Checking)
         {
@@ -86,9 +89,8 @@ public partial class App : Application
         if (e.Args.Contains("--settings")) OpenSettings();
 
         await Media.InitAsync();
-        if (Settings.Current.ShowNotifications)
+        if (Settings.Current.ShowNotifications || Settings.Current.TelegramAlerts)
             _ = Notifications.InitAsync();
-        _ = Discord.InitAsync(); // Remains inactive when no Client ID or Secret is configured.
     }
 
     internal void OpenSettings()
@@ -127,7 +129,6 @@ public partial class App : Application
         Visualizer?.Dispose();
         Media?.Dispose();
         Notifications?.Dispose();
-        Discord?.Dispose();
         _tray?.Dispose();
     }
 }

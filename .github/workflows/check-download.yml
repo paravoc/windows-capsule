@@ -36,25 +36,6 @@ jobs:
             throw 'The downloaded installer or checksum does not match the reviewed release'
           }
           Write-Host "Verified SHA256 $hash"
-      - name: Install with default paths, check the shortcut, run tests and uninstall
+      - name: Test startup, upgrades, shortcuts and uninstall
         shell: pwsh
-        run: |
-          $setup = "$env:RUNNER_TEMP\Windows-Capsule-Setup.exe"
-          $folder = "$env:LOCALAPPDATA\Programs\WindowsCapsule"
-          $programs = [Environment]::GetFolderPath('Programs')
-          $shortcut = Join-Path $programs 'Островок.lnk'
-          if ((Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath $shortcut)) { throw 'Expected a clean runner' }
-          $options = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
-          $p = Start-Process -FilePath $setup -ArgumentList $options -WindowStyle Hidden -Wait -PassThru
-          if ($p.ExitCode) { throw "Install failed ($($p.ExitCode))" }
-          foreach ($path in @($shortcut, "$folder\coreclr.dll", "$folder\PresentationFramework.dll", "$folder\Terms.txt")) {
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $path" }
-          }
-          # WScript.Shell loses Cyrillic file names on English Windows.
-          $shell = New-Object -ComObject Shell.Application
-          $entry = $shell.NameSpace($programs).ParseName([IO.Path]::GetFileName($shortcut))
-          $target = $entry.ExtendedProperty('System.Link.TargetParsingPath')
-          if ($target -ne "$folder\DynamicIsland.exe") { throw "Unexpected shortcut target $target" }
-          ./scripts/Test-Windows.ps1 -AppDirectory $folder
-          $p = Start-Process -FilePath "$folder\unins000.exe" -ArgumentList $options -WindowStyle Hidden -Wait -PassThru
-          if ($p.ExitCode -or (Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $shortcut)) { throw 'Uninstall failed' }
+        run: ./scripts/Test-InstallerStartup.ps1 -Setup "$env:RUNNER_TEMP\Windows-Capsule-Setup.exe"

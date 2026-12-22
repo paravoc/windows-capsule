@@ -24,8 +24,20 @@ try {
     }
 
     $exe = (Get-Item -LiteralPath (Join-Path $AppDirectory 'DynamicIsland.exe')).FullName
-    foreach ($name in @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'PresentMon-LICENSE.txt')) {
-        if ((Get-FileHash -LiteralPath (Join-Path $AppDirectory $name)).Hash -ne (Get-FileHash -LiteralPath $name).Hash) {
+    # A Windows checkout may convert LF to CRLF while the downloaded package
+    # retains the publisher's line endings. Compare the full, strict UTF-8
+    # contents ordinally, including BOM, spaces and final newline count.
+    $utf8 = [System.Text.UTF8Encoding]::new($false, $true)
+    function Read-CapsuleNotice([string]$Path) {
+        $bytes = [System.IO.File]::ReadAllBytes((Get-Item -LiteralPath $Path -ErrorAction Stop).FullName)
+        return $utf8.GetString($bytes).Replace("`r`n", "`n")
+    }
+    $notices = @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'PresentMon-LICENSE.txt')
+    $notices += @(Get-ChildItem -LiteralPath 'licenses' -File -Filter '*.txt' | ForEach-Object { "licenses/$($_.Name)" })
+    foreach ($name in $notices) {
+        $distributed = Read-CapsuleNotice (Join-Path $AppDirectory $name)
+        $expectedNotice = Read-CapsuleNotice $name
+        if (-not [string]::Equals($distributed, $expectedNotice, [StringComparison]::Ordinal)) {
             throw "Unexpected notice: $name"
         }
     }

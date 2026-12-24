@@ -52,6 +52,24 @@ public partial class TopWindow
         weatherUpdated=DateTime.Now;
         ShowWeather(new(7,61,true));Page(29);snap("weather");
         check(snow.Forecast?.Sky==Sky.Rain && Temperature.Text=="+7°","Current conditions and ambient rain");
+        Page(7);UpdateLayout();
+        var design=(StackPanel)((ScrollViewer)Pages.Content).Content;
+        var motionRow=design.Children.OfType<Grid>().Single(row=>
+            row.Children.OfType<TextBlock>().Any(label=>label.Text=="Плавные анимации"));
+        var motionSwitch=motionRow.Children.OfType<CheckBox>().Single();
+        void SetMotion(bool enabled)
+        {
+            motionSwitch.IsChecked=enabled;
+            motionSwitch.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        }
+        SetMotion(false);
+        check(!S.Animate && !Motion && !snow.Playing && snow.Forecast?.Sky==Sky.Rain,
+            "The Design switch stops rain without clearing the forecast");
+        SetMotion(true);
+        double rainStart=snow.SnowTime;
+        await Task.Delay(260);
+        check(S.Animate && Motion && snow.Playing && snow.SnowTime>rainStart && snow.Forecast?.Sky==Sky.Rain,
+            "The Design switch restarts moving rain on the current desktop");
         deviceReadings=[new("demo","Мышь","HyperSpeed · USB",PeripheralKind.Mouse,90)];
         Page(0);ShowDeviceSummary();snap("power-home");
         check(ChargeLink.IsVisible,"A device level is visible on Home without another navigation tab");

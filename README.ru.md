@@ -1,4 +1,4 @@
-# Прилив для Windows · 1.14.0
+# Прилив для Windows · 1.14.1
 
 Приложение для Windows 11 на основе [kadrxy/Dynamic-Island](https://github.com/kadrxy/Dynamic-Island/tree/ef415ab1019b1a543a08a3df0781c61cdf22aa73). Исходная [лицензия MIT](LICENSE) сохранена. [Инструкция по сборке и проверке](BUILDING.md).
 

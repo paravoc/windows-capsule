@@ -10,9 +10,11 @@ namespace DynamicIsland.UI;
 
 public partial class TopWindow
 {
+    // The Design switch controls motion on every desktop, including remote
+    // sessions and Windows profiles with system animation effects disabled.
+    static bool Motion => S.Animate;
+
     // One target per property. A new measurement must not restart an unfinished transition.
-    // Test the transitions on headless runners even if desktop effects are off.
-    static bool Motion => S.Animate && (App.Checking || SystemParameters.ClientAreaAnimation);
     static void Tween(Animatable el,DependencyProperty key,double to,int duration,bool snap=false,bool spring=false)
         => Animate(el,key,to,duration,snap,spring,el.BeginAnimation,el.GetAnimationBaseValue);
     static void Tween(FrameworkElement el,DependencyProperty key,double to,int duration,bool snap=false,bool spring=false)

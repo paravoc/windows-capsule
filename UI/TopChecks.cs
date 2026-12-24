@@ -421,7 +421,8 @@ public partial class TopWindow
                 Check(w.Sun.Visibility==Collapsed && w.snow.IsVisible,"No decorative light at rest");
                 var snowAt=w.snow.SnowTime;
                 await Task.Delay(260);Snap("snow-step");
-                Check(!Motion || w.snow.SnowTime>snowAt,"Snow in motion");
+                Check(S.Animate && Motion && w.snow.SnowTime>snowAt,
+                    $"Snow in motion with Windows animation effects {SystemParameters.ClientAreaAnimation}");
                 Check(SnowScene.Depth(36)>SnowScene.Depth(2) && SnowScene.Depth(55)<SnowScene.Depth(40),"Snow accumulates then recedes");
                 S.Snow=false;w.Compact();Check(!w.snow.IsVisible && !w.snow.Playing,"Snow switch");
                 S.Snow=true;S.Animate=false;w.Compact();Check(w.snow.IsVisible && !w.snow.Playing,"Still winter scene");

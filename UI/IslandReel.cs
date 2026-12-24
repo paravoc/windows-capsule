@@ -265,7 +265,7 @@ public partial class TopWindow
                     dc.DrawGeometry(null,logo,wave);dc.Pop();dc.Pop();
                     Text("Прилив",640,231,96,Brushes.White,true,true);
                     Text("Всё на своём месте",640,370,29,light,false,true);
-                    Text("Windows 11     /     v1.14.0",640,438,16,teal,true,true);
+                    Text($"Windows 11     /     v{UpdateService.Current}",640,438,16,teal,true,true);
                     dc.Pop();dc.Pop();
                 }
             }

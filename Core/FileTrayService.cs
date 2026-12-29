@@ -48,6 +48,7 @@ public class FileTrayService
 
     private void Save()
     {
+        if (App.Checking) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);

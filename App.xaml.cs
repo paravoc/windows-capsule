@@ -8,6 +8,7 @@ namespace DynamicIsland;
 public partial class App : Application
 {
     internal static bool Checking { get; private set; }
+    internal static bool Preview { get; private set; }
     private Mutex? _mutex;
     private TopWindow? _top;
     private EventWaitHandle? _activate;
@@ -45,7 +46,10 @@ public partial class App : Application
             ex.SetObserved();
         };
 
-        Checking = e.Args.Length == 2 && e.Args[0] is "--verify" or "--verify-media" or "--verify-toast" or "--verify-motion" or "--verify-handy" or "--verify-fps" or "--verify-winter" or "--verify-drag" or "--verify-notes";
+        // Share the verification sandbox (memory-only settings, no instance
+        // signalling, updates or live services) but keep a visible window.
+        Preview = e.Args.Contains("--preview");
+        Checking = Preview || e.Args.Length == 2 && e.Args[0] is "--verify" or "--verify-media" or "--verify-toast" or "--verify-motion" or "--verify-handy" or "--verify-fps" or "--verify-winter" or "--verify-drag" or "--verify-notes";
         if (!Checking)
         {
             _mutex = new Mutex(true, @"Local\DynamicIslandPersonal", out var isNew);
@@ -68,6 +72,16 @@ public partial class App : Application
         Presences = new PresenceManager();
         FileTray = new FileTrayService();
 
+        if (Preview)
+        {
+            Settings.Current.AnchorX = .5;
+            Settings.Current.AnchorY = .25;
+            ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose;
+            MainWindow = _top = new TopWindow();
+            _top.Show();
+            _top.Expand(true, 32);
+            return;
+        }
         if (Checking)
         {
             int code = await TopWindow.Verify(e.Args[0], e.Args[1]);

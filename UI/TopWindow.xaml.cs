@@ -27,9 +27,10 @@ public partial class TopWindow : Window
     static DispatcherTimer Every(double ms) => new() { Interval=TimeSpan.FromMilliseconds(ms) };
     readonly Stopwatch stopwatch=new();
     readonly Dictionary<int,Button> icons=new();
+    const int WeatherTab=7;
     static readonly (string icon,string title)[] Nav = [
         ("\uE80F","Главная"),("\uE916","Таймер"),("\uE708","Тишина"),("\uE9D9","Итоги"),
-        ("\uECA5","Полка"),("\uE8A5","Заметки"),("\uE7FC","Игра"),("\uE790","Дизайн"),("\uE713","Опции")];
+        ("\uECA5","Полка"),("\uE8A5","Заметки"),("\uE7FC","Игра"),("\uE706","Погода"),("\uE713","Опции")];
     Button micBtn=null!, camBtn=null!, pinBtn=null!, playBtn=null!, likeBtn=null!;
     readonly Button idleMixer, playerMixer, idleBell, idleTelegram;
     bool pinned, reading, closed, hidden, existing, dirty, primed, moving;
@@ -68,6 +69,8 @@ public partial class TopWindow : Window
         InitWidgets();
         // The clipped background stays alive as the foreground layers trade places.
         Crop.Children.Insert(0,snow);
+        Crop.Children.Insert(0,shade);
+        Crop.Children.Insert(Crop.Children.IndexOf(AlbumWash)+1,lens);
         timerBeat.Tick+=(_,_)=>TimerStep();
         watchBeat.Tick+=WatchStep;
         ArmTimer();
@@ -76,13 +79,13 @@ public partial class TopWindow : Window
         for(int i=0;i<Nav.Length;i++)
         {
             int k=i;
-            var button=Icon(Nav[i].icon,Nav[i].title,()=>Page(k),24,12.5);
+            var button=Icon(Nav[i].icon,Nav[i].title,()=>Page(k==WeatherTab?32:k),24,12.5);
             Tabs.Children.Add(icons[k]=button);
         }
         Commands.Children.Add(micBtn=Icon("\uE720","Микрофон и программы",()=>Page(10),21,12));
         Commands.Children.Add(camBtn=Icon("\uE722","Устройства",()=>Page(10),21,12));
         Commands.Children.Add(pinBtn=Icon("\uE718","Закрепить",()=>Pin(!pinned),21,12));
-        Commands.Children.Add(PullButton(Icon("\uE7A8","Снимок области",Snip,21,12),SnipPart));
+        if(!App.Preview)Commands.Children.Add(PullButton(Icon("\uE7A8","Снимок области",Snip,21,12),SnipPart));
         Commands.Children.Add(Icon("\uE921","Свернуть",ClosePanel,19,11));
         Commands.Children.Add(Icon("\uE711","Выход",()=>((App)Application.Current).ExitApp(),19,10));
         for(int i=0;i<4;i++) Beat.Children.Add(new Border {Background=Brushes.White,Width=2,Height=6+i%3*3,CornerRadius=new(1),Margin=new(.8,0,.8,0)});
@@ -105,11 +108,16 @@ public partial class TopWindow : Window
         Timeline.MouseLeftButtonDown+=(_,e)=>Send("seek",e.GetPosition(Timeline).X/Math.Max(1,Timeline.ActualWidth));
         UsageCard.MouseLeftButtonUp+=(_,_)=>Page(3);
         Output.MouseLeftButtonUp+=(_,_)=>Page(27); Output.PreviewMouseWheel+=Wheel;
-        Footer.Cursor=Cursors.Hand; Footer.MouseLeftButtonUp+=(_,_)=>{if(tab==fromPreferences)Page(8);else if(tab==5)Page(0);else if(tab!=1)Page(tab>8?0:12);};
         InitHover();
-        InitPulls();
-        Island.MouseRightButtonUp+=(_,e)=>{e.Handled=true; Expand(true,8);};
-        PreviewKeyDown+=NoteKeys;
+        if(App.Preview)InitPreview();
+        else
+        {
+            InitPulls();
+            Footer.Cursor=Cursors.Hand; Footer.MouseLeftButtonUp+=(_,_)=>{if(tab==fromPreferences)Page(8);else if(tab==5)Page(0);else if(tab!=1)Page(tab>8?0:12);};
+            Island.MouseRightButtonUp+=(_,e)=>{e.Handled=true; Expand(true,8);};
+            PreviewKeyDown+=NoteKeys;
+        }
+        InitMicro();
         Peek.MouseLeftButtonUp+=(_,_)=>ClearClip();
         Notice.MouseLeftButtonUp+=(_,e)=>OpenNotice(e.GetPosition(Notice).X<Notice.ActualWidth-32*Scale);
         Inline.MouseLeftButtonUp+=(_,_)=>OpenNotice(true);
@@ -120,7 +128,7 @@ public partial class TopWindow : Window
         App.Media.MediaUpdated+=OnMusic;
         App.Notifications.Toast+=ReceiveNotification;
         InitTelegramDirect();
-        pulse.Tick+=(_,_)=>Tick();
+        if(!App.Preview)pulse.Tick+=(_,_)=>Tick();
         SourceInitialized+=(_,_)=>{ if(!App.Checking) BindKeys(); };
         if(!App.Checking)
         {
@@ -131,6 +139,41 @@ public partial class TopWindow : Window
         }
         sensorPulse.Tick+=(_,_)=>PollCapture();
         ApplyLook(); Page(0); UpdateTime(); Compact(true);
+    }
+
+    void InitPreview()
+    {
+        Title="Прилив · Предпросмотр";
+        ShowInTaskbar=ShowActivated=true;
+        AllowDrop=false;
+        Tabs.Children.Clear();
+        Tabs.Children.Add(new Border{Padding=new Thickness(9,0,9,0),Child=T("Просмотр",12,true,Blue)});
+        Tabs.Children.Add(Icon("\uE916","Проверить отскок таймера",()=>TryEffect(true),30,14));
+        Tabs.Children.Add(Icon("\uE945","Проверить импульс зарядки",()=>TryEffect(false),30,14));
+        micBtn.Visibility=camBtn.Visibility=Collapsed;
+        Footer.IsHitTestVisible=false;
+        PreviewKeyDown+=(_,e)=>{
+            if(e.Key!=Key.Escape)return;
+            e.Handled=true;
+            Close();
+        };
+        // Keep the compact clock live without polling sensors or services.
+        pulse.Interval=TimeSpan.FromSeconds(1);
+        pulse.Tick+=(_,_)=>{
+            UpdateTime();
+            if(S.IdleDim && form==Form.Compact)DisplaySnow();
+        };
+        Place();
+        Loaded+=(_,_)=>{Place();pulse.Start();Focus();};
+    }
+
+    async void TryEffect(bool timer)
+    {
+        if(!App.Preview || form!=Form.Open)return;
+        ClosePanel();
+        await Task.Delay(CloseMs+200);
+        if(closed || form!=Form.Compact || !IsVisible)return;
+        if(timer)TimerPop();else ChargePulse();
     }
 
     internal void Expand(bool stay,int index=0)
@@ -163,18 +206,16 @@ public partial class TopWindow : Window
     }
     void ApplyLook()
     {
-        string[] colors=["#000000","#10131A","#111D1D","#231429","#201615","#131C29","#101F15","#222222","#06030C"];
-        S.Look=Math.Clamp(S.Look,0,colors.Length-1);
         SetTints();
         Island.Background=Brushes.Transparent;
-        Crop.Background=Paint(colors[S.Look]);
+        UpdateGlass();
         Wallpaper.Background=null;
-        if(S.Look==8 || S.Photo.Length>0)
+        if(S.Photo.Length>0)
         {
             try
             {
                 var pic=new BitmapImage();pic.BeginInit();
-                pic.UriSource=S.Photo.Length>0?new Uri(S.Photo):new Uri("pack://application:,,,/assets/coast.png");
+                pic.UriSource=new Uri(S.Photo);
                 pic.CacheOption=BitmapCacheOption.OnLoad;pic.DecodePixelWidth=1050;pic.EndInit();pic.Freeze();
                 Wallpaper.Background=new ImageBrush(pic){Stretch=Stretch.UniformToFill,Opacity=.48};
             } catch(Exception) { }

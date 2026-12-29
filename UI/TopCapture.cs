@@ -16,7 +16,7 @@ public partial class TopWindow
         ClearClip();
         clipboard?.Dispose();clipboard=null;
         if(!App.Checking && S.ShowClipboard && host!=null)
-            clipboard=new ClipboardStatus(host.Handle,ShowClip){Private=S.PrivateClipboard};
+            clipboard=new ClipboardStatus(host.Handle,ShowClip,()=>status.Capture){Private=S.PrivateClipboard};
     }
 
     readonly DispatcherTimer sensorPulse=Every(140);
@@ -26,7 +26,7 @@ public partial class TopWindow
     static readonly SolidColorBrush Gray=Paint("#ABABB1"), Amber=Paint("#FF9F14"), Green=Paint("#51D987");
     static readonly SolidColorBrush Blue=Paint("#60B6FF"), Mint=Paint("#3BEA98"), Violet=Paint("#B099FF"), Pink=Paint("#FF7498");
     static readonly SolidColorBrush[] MicColors=[Mint,Amber,Blue,Pink,Violet];
-    static readonly SolidColorBrush[] TabColors=[Blue,Amber,Violet,Mint,Blue,Paint("#FFCF65"),Green,Pink,Paint("#ABC5EC")];
+    static readonly SolidColorBrush[] TabColors=[Blue,Amber,Violet,Mint,Blue,Paint("#FFCF65"),Green,Paint("#FFCA57"),Paint("#ABC5EC")];
     static SolidColorBrush MicTint=>MicColors[Math.Clamp(S.MicColor,0,MicColors.Length-1)];
     static readonly LinearGradientBrush MusicBrush=new(Pink.Color,Paint("#8745ED").Color,55);
     static string Names(string[] apps)=>string.Join(", ",apps);
@@ -115,7 +115,7 @@ public partial class TopWindow
     }
     void LightsFor(bool mic,bool cam,bool idle,bool snap)
     {
-        var key=$"{mic}/{cam}/{idle}/{S.MicColor}/{status.Capture.ActiveMuted}/{S.Tint}/{Running}/{Quiet}";
+        var key=$"{mic}/{cam}/{idle}/{S.MicColor}/{status.Capture.ActiveMuted}/{S.Tint}/{Running}/{Quiet}/{GameGlass}/{Motion}";
         if(key==lightKey && !snap)return;
         lightKey=key;
         Mic.Visibility=mic?Visible:Collapsed; Cam.Visibility=cam?Visible:Collapsed;
@@ -134,7 +134,7 @@ public partial class TopWindow
         halo.Freeze();Aura.Fill=halo;Beacon.Fill=b;
         var pulse=new ScaleTransform();
         Sun.RenderTransformOrigin=new Point(.5,.5);Sun.RenderTransform=pulse;
-        if((mic||cam) && Motion && !snap)
+        if((mic||cam) && Motion && !snap && !GameGlass)
         {
             var breathe=new DoubleAnimation(.91,1.08,TimeSpan.FromMilliseconds(890))
                 {AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever,EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut}};
@@ -146,12 +146,25 @@ public partial class TopWindow
     bool busyStrip;
     void DisplaySnow()
     {
-        snow.Forecast=S.WeatherScene?weatherNow:null;
-        snow.Set(S.Snow && !hidden && !closed,Motion,Scale,busyStrip || form!=Form.Compact);
+        UpdateGlass();
+        bool show=S.Snow && !hidden && !closed && !GameGlass;
+        if(show)
+        {
+            snow.Forecast=S.WeatherScene?weatherNow:null;
+            snow.Options(S.Atmosphere,S.SkyStrength,S.SkyLightning,S.SkySparkles,
+                status.GamePid!=0 || (!status.Power && status.Battery is >=0 and <25),
+                form==Form.Open && tab!=0,MiniWeather.Visibility==Visible,S.Photo!=""?.25:1,GlassEnabled);
+        }
+        snow.Set(show,show && Motion,Scale,busyStrip || form!=Form.Compact);
+        bool rest=form==Form.Compact && !busyStrip && !moving && !Island.IsMouseOver && !hidden;
+        if(!rest)lastActivityAt=Environment.TickCount64;
+        bool dim=rest && S.IdleDim && Environment.TickCount64-lastActivityAt>20000;
+        Tween(Island,OpacityProperty,dim?.93:1,dim?960:150,!Motion);
     }
+    long lastActivityAt=Environment.TickCount64;
     void Compact(bool snap=false,bool force=false)
     {
-        bool mini=Miniature;
+        bool mini=moving;
         var c=status.Capture;
         bool mic=status.Mic,cam=status.Camera;
         bool music=!mini && media.Playing && !Detached(MusicPart) && !mic && !cam;
@@ -176,6 +189,7 @@ public partial class TopWindow
         }
         bool note=mode=="note";
         bool messages=!mini && TelegramEnabled && telegram.Unseen>0;
+        ActivityEnd.Visibility=mic || cam || music?Visible:Collapsed;
         TelegramChip.Visibility=messages?Visible:Collapsed;
         TelegramChip.Width=telegram.Unseen>=10?48:42;
         TelegramCount.Text=messages?telegram.Unseen.ToString():"";
@@ -197,7 +211,7 @@ public partial class TopWindow
         ActivityText.Foreground=done?Gray:name || (mode=="fps" && S.Tint)?accent:Brushes.White;
         ActivityTitles.Width=note?pinTextWidth:double.NaN;
         ActivityText.MaxWidth=note?125:140;
-        ActivityText.FontFamily=name||done||note?FontFamily:new FontFamily("Consolas");
+        ActivityText.FontFamily=name||done||note?FontFamily:Time.FontFamily;
         ActivityText.Text=text;
         Title=mode=="fps"?"Прилив · "+text:"Прилив";
         double middle=text.Length==0?0:note?pinTextWidth+29:mode=="fps"?79:timerArc?64:name||done?Math.Clamp(text.Length*8+(done?31:24),66,165):Math.Max(92,text.Length*8+27);

@@ -10,7 +10,6 @@ namespace DynamicIsland.UI;
 public partial class TopWindow
 {
     int tourStep=-1;
-    int tourLook;
     Action<double>? tourFrame;
 
     // The movie runs on its own clock. In verification mode SettingsService
@@ -32,7 +31,6 @@ public partial class TopWindow
                 ShowTorrent(UTorrentSnapshot.Empty);
                 TourHomeStatus();
             }
-            if(tourStep==11){S.Look=tourLook;ApplyLook();}
             tourStep=step;
             tourFrame=null;
             if(form!=Form.Open)Shape(Form.Open,424,352,true);
@@ -89,9 +87,7 @@ public partial class TopWindow
                     Page(8);
                     break;
                 case 11:
-                    S.Look=2;
-                    ApplyLook();
-                    Page(7);
+                    Page(32);
                     break;
             }
             UpdateLayout();
@@ -105,7 +101,6 @@ public partial class TopWindow
         S.TimerUntil=null;S.PauseMilliseconds=0;S.TimerSeconds=300;
         S.SteamProgress=S.TorrentProgress=S.ShowGameFps=S.ShowGamePing=true;
         S.WeatherScene=S.Tint=S.CoverColors=S.PeripheralPower=true;
-        tourLook=S.Look;
         var day=DateTime.Today;
         var tomorrow=day.AddDays(1);
         S.Notes=[

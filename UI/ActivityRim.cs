@@ -11,8 +11,11 @@ internal sealed class ActivityRim : FrameworkElement
         typeof(ActivityRim),new FrameworkPropertyMetadata(value,FrameworkPropertyMetadataOptions.AffectsRender));
     static readonly DependencyProperty ProgressProperty=Property("Progress",0);
     static readonly DependencyProperty PulseProperty=Property("Pulse",1);
+    static readonly DependencyProperty ChargeProperty=Property("Charge",1);
     internal double Progress => (double)GetValue(ProgressProperty);
     internal double Pulse => (double)GetValue(PulseProperty);
+    internal double Charge => (double)GetValue(ChargeProperty);
+    bool chargeColor;
     double target, level;
     bool downloading;
     double scale=1;
@@ -43,6 +46,55 @@ internal sealed class ActivityRim : FrameworkElement
         level=Math.Clamp(volume,0,1);
         BeginAnimation(PulseProperty,animate?new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(820))
             {FillBehavior=FillBehavior.Stop}:null);
+    }
+
+    internal void Spark(bool animate,bool color)
+    {
+        chargeColor=color;
+        if(App.Checking)ClearValue(ChargeProperty);
+        if(!animate){ BeginAnimation(ChargeProperty,null);return; }
+        var pass=new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(920)){FillBehavior=FillBehavior.Stop};
+        Timeline.SetDesiredFrameRate(pass,45);
+        BeginAnimation(ChargeProperty,pass);
+    }
+
+    internal void SampleSpark(double phase,bool color)
+    {
+        if(!App.Checking)return;
+        chargeColor=color;
+        BeginAnimation(ChargeProperty,null);
+        SetValue(ChargeProperty,Math.Clamp(phase,0,1));
+    }
+
+    // Two tapered strokes travel from the bottom seam, meet at the top
+    // and melt away. Dash lengths are in pen units, so the travelling tips
+    // stay on the changing toast outline without flattening it every frame.
+    void DrawSpark(DrawingContext dc,Geometry path,double perimeter)
+    {
+        double t=Charge;
+        double front=.64*t*(1.55-.55*t);
+        void Band(double trail,double width,Brush ink,double opacity)
+        {
+            double a=.5-Math.Min(.5,front),b=.5-Math.Max(0,front-trail);
+            if(b<=a)return;
+            double step=perimeter/(width*scale);
+            var pen=new Pen(ink,width*scale)
+            {
+                DashCap=PenLineCap.Round, LineJoin=PenLineJoin.Round,
+                DashStyle=new DashStyle([(b-a)*step,(1-2*b)*step,(b-a)*step,2*a*step],-a*step)
+            };
+            pen.Freeze();
+            dc.PushOpacity(opacity);
+            dc.DrawGeometry(null,pen,path);
+            dc.Pop();
+        }
+        dc.PushOpacity(Math.Clamp(Math.Min(t/.055,(1-t)/.37),0,1));
+        Brush trail=chargeColor?Brushes.MediumSpringGreen:Brushes.White;
+        Band(.14,6,trail,.18);
+        Band(.113,2.1,trail,.53);
+        Band(.068,2,chargeColor?Brushes.Aquamarine:Brushes.White,.9);
+        Band(.026,1.35,Brushes.White,1);
+        dc.Pop();
     }
 
     // Pinch from both sides before separating into two individually rounded ends.
@@ -90,12 +142,13 @@ internal sealed class ActivityRim : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        if(!downloading && Pulse>=1)return;
+        if(!downloading && Pulse>=1 && Charge>=1)return;
         double pad=1.5*scale;
         double w=ActualWidth-2*pad,h=ActualHeight-2*pad;
         if(w<6 || h<6)return;
         bool split=separation>0 && h<39*scale;
         if(split)w-=72*scale*Math.Min(1,separation/.70);
+        if(w<6)return;
         double Radius(double a)=>Math.Clamp(a-pad,0,Math.Min(w,h)/2);
         double tl=Radius(corners.TopLeft), bl=Radius(corners.BottomLeft);
         double tr=split?h/2:Radius(corners.TopRight),br=split?h/2:Radius(corners.BottomRight);
@@ -113,6 +166,13 @@ internal sealed class ActivityRim : FrameworkElement
             Corner(new(bl,h),new(0,h-bl),bl);
             Corner(new(0,tl),new(tl,0),tl);
             p.LineTo(new(w/2,0),true,false);
+        }
+        if(Charge<1)
+        {
+            dc.PushTransform(new TranslateTransform(pad,pad));
+            DrawSpark(dc,path,2*(w+h)+(Math.PI/2-2)*(tl+tr+bl+br));
+            dc.Pop();
+            if(!downloading && Pulse>=1)return;
         }
         var figures=path.GetFlattenedPathGeometry(.22,ToleranceType.Absolute).Figures;
         if(figures.Count==0)return;

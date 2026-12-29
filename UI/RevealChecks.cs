@@ -57,14 +57,28 @@ public partial class TopWindow
             return values.Take(peak+1).SequenceEqual(values.Take(peak+1).Order()) &&
                 values.Skip(peak).SequenceEqual(values.Skip(peak).OrderDescending());
         }
+        static bool Settles(List<double> values,double target)
+        {
+            int peak=values.IndexOf(values.Max());
+            int dip=values.IndexOf(values.Skip(peak).Min(),peak);
+            return values[peak]/target is >1.019 and <1.031 &&
+                values[dip]/target is >.989 and <.996 &&
+                values.Skip(dip).Max()/target is >1.0003 and <1.003 &&
+                values[^1]==target;
+        }
         await Record();
-        check(sizes.Any(h=>h>34 && h<352) && sizes.Max() is >353 and <357 &&
-            widths.Max() is >425 and <430 && SinglePeak(sizes) && SinglePeak(widths) && drift<3,
-            "One shallow opening rebound around a fixed center");
+        check(sizes.Any(h=>h>34 && h<352) && Settles(sizes,352) &&
+            Settles(widths,424) && drift<3,
+            $"Opening springs about its center and settles, peak {widths.Max():F1} x {sizes.Max():F1}");
+        check(SpringMs<=330 && SpringSize(34,352,true,1d/320)>34 &&
+            SpringSize(352,352,true,.3)==352 &&
+            Enumerable.Range(0,321).All(ms=>Math.Abs(SpringSize(350,352,true,ms/320d)-351)<=1.09),
+            "Immediate opening and proportionate rebound on short reversals");
         check(!revealing && PanelView.IsVisible && PanelView.Opacity==1 && PanelView.CacheMode==null &&
             !Capsule.IsVisible && Island.Height==352,"Settled panel releases its temporary cache");
         check(snowContinuous && snow.SnowTime>initialSnow && snow.RenderSize==Crop.RenderSize &&
-            !snow.IsHitTestVisible && Crop.Children[0]==snow,"Snow keeps falling behind the entire opening panel");
+            !snow.IsHitTestVisible && Crop.Children[0]==shade && Crop.Children[1]==snow &&
+            shade.Opacity==1 && snow.Opacity==1,"Snow keeps falling above the opaque backdrop and below the panel");
         Pin(true);LeaveIsland();
         check(form==Form.Open && !revealing,"Pinned panel stays open on pointer exit");
         Pin(false);LeaveIsland();
@@ -116,7 +130,7 @@ public partial class TopWindow
             var before=Island.PointToScreen(new Point());
             HoverAt(true,false);await Record();
             var after=Island.PointToScreen(new Point());
-            check(sizes.Max()/Scale is >353 and <357 && !revealing &&
+            check(sizes.Max()/Scale is >359 and <363 && !revealing &&
                 AtTop(before) && AtTop(after) && snow.RenderSize==Crop.RenderSize,
                 $"Scaled opening stays at the top edge with snow, scale {size}, peak {sizes.Max()/Scale:F2}, offsets {before.Y-area.Top:F1} and {after.Y-area.Top:F1}");
             LeaveIsland();await Record();
@@ -151,7 +165,9 @@ public partial class TopWindow
                 $"Vertical capsule at ({edge.X}, {edge.Y})");
             if (edge.X==1 && edge.Y==.5) snap("vertical-edge");
             HoverAt(true, false);
-            await WaitForReveal(.4);
+            await WaitForReveal(.48);
+            anchored &= OnEdge();
+            await WaitForReveal(.7);
             anchored &= OnEdge();
             await WaitForReveal();
             check(anchored && OnEdge() && PanelView.IsVisible && Island.ActualWidth > Island.ActualHeight,

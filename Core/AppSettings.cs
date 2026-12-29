@@ -28,6 +28,14 @@ public class AppSettings : IJsonOnDeserialized
     public bool FullScreen { get; set; } = true;
     public bool ShowChanges { get; set; } = true;
     public bool Snow { get; set; } = true;
+    public bool Glass { get; set; } = true;
+    public bool GlassInGames { get; set; } = true;
+    public int GlassLevel { get; set; } = 1;
+    public int Atmosphere { get; set; } // SkyLandscape.Compose, or a legacy scene (0–8)
+    public int SkyStrength { get; set; } = 1;
+    public bool SkyLightning { get; set; } = true;
+    public bool SkySparkles { get; set; } = true;
+    public bool IdleDim { get; set; } = true;
     public bool Animate { get; set; } = true;
     public bool ShowClipboard { get; set; } = true;
     public bool PrivateClipboard { get; set; }

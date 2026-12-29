@@ -32,6 +32,8 @@ internal sealed class ClipboardStatus : IDisposable
     readonly HwndSource? host;
     readonly Dispatcher dispatcher;
     readonly Action<ClipboardPreview> receive;
+    readonly Func<CaptureStatus> capture;
+    readonly PasteSequence paste = new();
     FileSystemWatcher? watcher;
     uint sequence;
     volatile bool disposed;
@@ -46,9 +48,10 @@ internal sealed class ClipboardStatus : IDisposable
         set { if (mask != value) { mask = value; privacyVersion++; } }
     }
 
-    public ClipboardStatus(nint hwnd, Action<ClipboardPreview> receive)
+    public ClipboardStatus(nint hwnd, Action<ClipboardPreview> receive, Func<CaptureStatus> capture)
     {
         this.receive = receive;
+        this.capture = capture;
         window = hwnd;
         dispatcher = Dispatcher.CurrentDispatcher;
         host = HwndSource.FromHwnd(hwnd);
@@ -73,12 +76,41 @@ internal sealed class ClipboardStatus : IDisposable
         if (message == ClipboardUpdate && !disposed)
         {
             uint number = GetClipboardSequenceNumber();
-            if (sequence != number) { sequence = number; ReadChange(number); }
+            if (sequence == number) return 0;
+            sequence = number;
+            var owner = GetClipboardOwner();
+            var kind = paste.Next(number, Environment.TickCount64, owner == 0 ? null : Source(owner),
+                IsClipboardFormatAvailable(UnicodeText), capture(), DateTime.Now);
+            if (kind != PasteKind.Restore) ReadChange(number, kind == PasteKind.Dictation);
         }
         return 0;
     }
 
-    async void ReadChange(uint number)
+    // Handy temporarily writes a transcript, pastes it, then restores the old
+    // clipboard. Some versions publish without an owner HWND. Scope that case
+    // to the existing microphone signal. No previous clipboard data is kept.
+    internal enum PasteKind { Normal, Dictation, Restore }
+    internal sealed class PasteSequence
+    {
+        internal uint PreviewNumber { get; private set; }
+        long? writtenAt;
+
+        internal PasteKind Next(uint number, long ticks, string? owner, bool hasText, CaptureStatus mic, DateTime now)
+        {
+            bool handy = string.Equals(owner, "handy", StringComparison.OrdinalIgnoreCase);
+            bool recent = mic.Microphones.Contains("Handy", StringComparer.OrdinalIgnoreCase) ||
+                (mic.RecentMic == "Handy" && (now - mic.MicStopped).TotalSeconds is >= 0 and <= 15);
+            bool restore = writtenAt is long first && ticks - first is >= 0 and <= 850 && (owner == null || handy);
+            writtenAt = null;
+            if (restore) return PasteKind.Restore;
+            PreviewNumber = number;
+            if (!hasText || !(handy || owner == null && recent)) return PasteKind.Normal;
+            writtenAt = ticks;
+            return PasteKind.Dictation;
+        }
+    }
+
+    async void ReadChange(uint number, bool dictation)
     {
         long version = privacyVersion;
         bool hide = mask;
@@ -86,17 +118,20 @@ internal sealed class ClipboardStatus : IDisposable
         try
         {
             // A single Ctrl+C can publish multiple formats and sequence numbers.
-            await Task.Delay(45);
+            // Read a temporary transcript promptly, while Handy still owns it.
+            if (!dictation) await Task.Delay(45);
             for (int attempt = 0; attempt < 5; attempt++)
             {
-                if (disposed || version != privacyVersion || number != sequence) return;
+                if (disposed || version != privacyVersion || number != paste.PreviewNumber) return;
                 var read = await Task.Run(() => TryRead(number, hide));
                 if (read.ready) { result = read.preview; break; }
                 await Task.Delay(35);
             }
         }
         catch (Exception) { return; } // Owner exited or supplied an unreadable format.
-        if (number == sequence) Publish(result, version, false);
+        // A restoration may have arrived after TryRead copied the transcript
+        // but before its dispatcher continuation. A real copy supersedes it.
+        if (number == paste.PreviewNumber) Publish(result, version, false);
     }
 
     void Publish(ClipboardPreview? item, long version, bool disk)

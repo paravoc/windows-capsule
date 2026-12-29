@@ -36,7 +36,9 @@ public partial class TopWindow
         if(S.TimerUntil<=DateTime.Now)
         {
             S.TimerUntil=null;S.PauseMilliseconds=0;S.TimerCount++;Change();
+            var previous=currentBanner;
             Toast("Таймер","Время вышло","Можно сделать перерыв","\uE916",6500,true);
+            if(currentBanner!=null && !ReferenceEquals(currentBanner,previous))TimerPop();
         }
         ArmTimer();Compact();if(tab==1)UpdatePage();
     }

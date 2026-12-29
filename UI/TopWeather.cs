@@ -108,6 +108,26 @@ public partial class TopWindow
         }
     }
 
+    Grid WeatherHeader(UIElement action)
+    {
+        Button Section(string text,int page,double width)
+        {
+            var button=B(text,()=>{if(tab!=page)Page(page);},width);
+            button.Height=26;
+            button.Foreground=tab==page?Brushes.Black:Gray;
+            button.Background=tab==page?(S.Tint?Gold:Brushes.White):Brushes.Transparent;
+            return button;
+        }
+        var tabs=new Border{
+            Background=Paint("#191A20"),CornerRadius=new(15),
+            HorizontalAlignment=HorizontalAlignment.Left,
+            Child=Row(Section("Эффекты",32,92),Section("Город и прогноз",29,130))
+        };
+        var header=Pair(tabs,action);
+        header.Margin=new(5,1,3,3);
+        return header;
+    }
+
     void WeatherPage(StackPanel pnl)
     {
         int pageVersion=++searchVersion;
@@ -116,9 +136,8 @@ public partial class TopWindow
         var degrees=T("",21,true,Blue);
         var clear=B("Выключить",()=>{ConfigureWeather(null,false);Page(29);},94,font:11);
         clear.Height=25;
-        var heading=Pair(T("Погода",17,true),clear);
-        heading.Margin=new(5,0,0,2);
-        pnl.Children.Add(heading);
+        clear.ToolTip="Выключить прогноз и определение города";
+        pnl.Children.Add(WeatherHeader(clear));
         var labels=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Children={place,reading}};
         pnl.Children.Add(Box(Pair(labels,degrees),51));
         var geo=B("По геолокации",()=>ConfigureWeather(null,true),149);
@@ -172,7 +191,11 @@ public partial class TopWindow
             finally {find.IsEnabled=true;}
         }
 
-        pnl.Children.Add(Switch("Менять фон по погоде",S.WeatherScene,v=>{S.WeatherScene=v;DisplaySnow();}));
+        pnl.Children.Add(Switch("Менять фон по погоде",S.WeatherScene && S.Snow && SkyLandscape.Decode(S.Atmosphere).weather==0,v=>{
+            S.WeatherScene=v;
+            if(v){S.Atmosphere=SkyLandscape.Compose(SkyLandscape.Decode(S.Atmosphere).time,0);S.Snow=true;}
+            DisplaySnow();
+        }));
         var info=T("Для прогноза Open-Meteo получает координаты с точностью 0,1°. При поиске отправляется название города.",11,false,Gray);
         info.Margin=new(6,0,4,0);info.TextWrapping=TextWrapping.Wrap;
         pnl.Children.Add(info);

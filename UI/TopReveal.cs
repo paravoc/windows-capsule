@@ -9,12 +9,15 @@ namespace DynamicIsland.UI;
 public partial class TopWindow
 {
     const int OpenMs=245,CloseMs=195;
+    const int SpringMs=320;
+    const double OpenStretch=.029;
     bool revealing,blockHover;
     long revealFrame;
     double originWidth,originHeight,revealWidth,revealHeight,revealTime,revealDuration;
     Rect gripArea=Rect.Empty;
     readonly System.Windows.Threading.DispatcherTimer hoverSeam=Every(40);
     readonly ScaleTransform panelZoom=new(),stripZoom=new();
+    static bool HoverEnabled=>!App.Checking || App.Preview;
 
     void InitHover()
     {
@@ -25,7 +28,7 @@ public partial class TopWindow
         Island.MouseEnter+=(_,e)=>{
             hoverSeam.Stop();
             pinBeat.Stop();
-            if(App.Checking || e.LeftButton==MouseButtonState.Pressed)return;
+            if(!HoverEnabled || e.LeftButton==MouseButtonState.Pressed)return;
             if(form==Form.Compact && (ExtraHost.IsMouseOver || SideExtra.IsMouseOver))return;
             if(SideCapsule.IsVisible && form==Form.Compact)
             {
@@ -41,21 +44,21 @@ public partial class TopWindow
                 p.X>=clockWidth && p.X<clockWidth+WatchChip.ActualWidth);
         };
         ClockArea.MouseEnter+=(_,e)=>{
-            if(!App.Checking && e.LeftButton==MouseButtonState.Released && (lastMode=="note" || stopwatch.IsRunning))
+            if(HoverEnabled && e.LeftButton==MouseButtonState.Released && (lastMode=="note" || stopwatch.IsRunning))
                 HoverAt(true,false);
         };
         SideClock.MouseEnter+=(_,e)=>{
-            if(!App.Checking && e.LeftButton==MouseButtonState.Released)HoverAt(true,false);
+            if(HoverEnabled && e.LeftButton==MouseButtonState.Released)HoverAt(true,false);
         };
         Island.MouseLeave+=(_,_)=>{
             blockHover=false;
             wheelRemainder=0;
             SyncPinCycle();
-            if(!App.Checking)CheckHoverExit(CursorOnScreen());
+            if(HoverEnabled)CheckHoverExit(CursorOnScreen());
         };
         // A dial or button can keep capture while the pointer is outside the window.
         Island.AddHandler(Mouse.LostMouseCaptureEvent,new MouseEventHandler((_,_)=>{
-            if(!App.Checking && !Island.IsMouseOver)CheckHoverExit(CursorOnScreen());
+            if(HoverEnabled && !Island.IsMouseOver)CheckHoverExit(CursorOnScreen());
         }),true);
         Island.PreviewMouseLeftButtonDown+=(_,e)=>{
             // A press on the original grip must never hit a button growing under it.
@@ -80,7 +83,7 @@ public partial class TopWindow
             seam.Inflate(2,2);
             if(seam.Contains(cursor))
             {
-                if(!App.Checking)hoverSeam.Start();
+                if(HoverEnabled)hoverSeam.Start();
                 return;
             }
         }
@@ -113,7 +116,7 @@ public partial class TopWindow
         double distance=shownSide
             ? Math.Clamp(Math.Abs(width-originWidth)/(374*Scale),0,1)
             : Math.Clamp(Math.Abs(height-originHeight)/(318*Scale),0,1);
-        revealDuration=(open?OpenMs:CloseMs)*Math.Max(.38,Math.Sqrt(distance));
+        revealDuration=(open?SpringMs:CloseMs)*Math.Max(.38,Math.Sqrt(distance));
         revealTime=0;
         var compact=CompactLayer;
         foreach(var layer in new[]{PanelView,Capsule,SideCapsule,Peek,Notice})
@@ -152,13 +155,20 @@ public partial class TopWindow
         BlendPanel();
     }
 
-    // A single, shallow rebound within the original time budget. Limit the
-    // excursion by both travel and final size, especially for the 34 DIP strip.
+    // Both dimensions follow the same turning points. On a quick reversal
+    // the rebound shrinks with the remaining distance to the target.
     static double SpringSize(double from,double to,bool open,double u)
     {
-        const double peak=.71;
+        if(u<=0)return from;
+        if(u>=1)return to;
         double delta=to-from;
-        double overshoot=Math.CopySign(Math.Min(Math.Abs(delta)*.017,to*(open?.012:.026)),delta);
+        if(open)
+        {
+            double amplitude=Math.CopySign(Math.Min(Math.Abs(delta)*.042,to*OpenStretch),delta);
+            return OpenSize(from,to,amplitude,u);
+        }
+        const double peak=.71;
+        double overshoot=Math.CopySign(Math.Min(Math.Abs(delta)*.017,to*.026),delta);
         if(u>=peak)
         {
             double back=(1-u)/(1-peak);
@@ -166,6 +176,21 @@ public partial class TopWindow
         }
         double p=u/peak,r=1-p;
         return from+(delta+overshoot)*(1-r*r*r*(1+2.25*p));
+    }
+
+    static double OpenSize(double from,double to,double amplitude,double u)
+    {
+        const double peak=155d/SpringMs,dip=226d/SpringMs,echo=280d/SpringMs;
+        if(u<peak)
+        {
+            // Start immediately and reach zero velocity at the first peak.
+            double p=u/peak,r=1-p;
+            return to+amplitude-(to+amplitude-from)*r*r*(1+p*(.8-1.2*p));
+        }
+        static double Ease(double a,double b,double t)=>a+(b-a)*t*t*(3-2*t);
+        if(u<dip)return to+amplitude*Ease(1,-.31,(u-peak)/(dip-peak));
+        if(u<echo)return to+amplitude*Ease(-.31,.085,(u-dip)/(echo-dip));
+        return to+amplitude*Ease(.085,0,(u-echo)/(1-echo));
     }
 
     void StopReveal()
@@ -181,6 +206,7 @@ public partial class TopWindow
         Island.Width=revealWidth;Island.Height=revealHeight;
         bool open=form==Form.Open;
         var compact=CompactLayer;
+        SetBackdrop(open?1:0);
         PanelView.Opacity=open?1:0;
         compact.Opacity=open?0:1;
         (open?compact:PanelView).Visibility=Collapsed;
@@ -198,8 +224,9 @@ public partial class TopWindow
             u=Math.Clamp(u,0,1);
             return u*u*(3-2*u);
         }
-        panelZoom.ScaleX=panelZoom.ScaleY=Math.Clamp(shownSide?Island.Width/PanelView.Width:Island.Height/PanelView.Height,.01,1.012);
+        panelZoom.ScaleX=panelZoom.ScaleY=Math.Clamp(shownSide?Island.Width/PanelView.Width:Island.Height/PanelView.Height,.01,1+OpenStretch);
         stripZoom.ScaleX=stripZoom.ScaleY=Math.Min(1,axis/minimum)*(1-.28*t);
+        SetBackdrop(Smooth(t/.15));
         PanelView.Opacity=Smooth((t-.15)/.56);
         CompactLayer.Opacity=1-Smooth(t/.41);
     }

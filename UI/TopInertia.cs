@@ -21,6 +21,7 @@ public partial class TopWindow
     }
 
     readonly TranslateTransform clockShift=new();
+    readonly TranslateTransform statusShift=new();
     readonly RotateTransform clockTilt=new();
     Spring digits,flakes,impact;
     Vector travel,speed;
@@ -31,7 +32,8 @@ public partial class TopWindow
         if(!Motion)return;
         travel+=delta/Scale;
         if(lastFrame!=0)return;
-        lastFrame=Stopwatch.GetTimestamp();
+        lastFrame=pressedAt!=0?pressedAt:Stopwatch.GetTimestamp();
+        pressedAt=0;
         CompositionTarget.Rendering+=FloatContents;
     }
     void CatchCapsule()
@@ -39,6 +41,7 @@ public partial class TopWindow
         coast.BeginAnimation(TranslateTransform.XProperty,null);
         coast.BeginAnimation(TranslateTransform.YProperty,null);
         travel=speed=default;
+        impact.Velocity=default;
     }
     void Land()
     {
@@ -47,14 +50,15 @@ public partial class TopWindow
         // the same dispatch as the final move. Holding still lets speed decay.
         if(lastFrame!=0)
         {
-            double dt=Math.Max(.001,Stopwatch.GetElapsedTime(lastFrame).TotalSeconds);
+            double dt=Math.Max(1d/120,Stopwatch.GetElapsedTime(lastFrame).TotalSeconds);
             var v=speed+(travel/dt-speed)*(1-Math.Exp(-dt/.032));
             if(v.Length>38)
             {
                 var advance=v/v.Length*(28*Scale*Math.Tanh((v.Length-38)/720));
                 double x=Left+Width/2+offset.X,y=Top+Height/2+offset.Y;
-                Glide(TranslateTransform.XProperty,advance.X,x,areaLeft+64*Scale,areaRight-64*Scale);
-                Glide(TranslateTransform.YProperty,advance.Y,y,areaTop+19*Scale,areaBottom-19*Scale);
+                double rx=(Math.Max(60,compactWidth/2)+4)*Scale,ry=(Math.Max(17,compactHeight/2)+2)*Scale;
+                Glide(TranslateTransform.XProperty,advance.X,x,areaLeft+rx,areaRight-rx);
+                Glide(TranslateTransform.YProperty,advance.Y,y,areaTop+ry,areaBottom-ry);
             }
         }
         // A short compression on contact with a screen edge. Keep any existing
@@ -98,11 +102,15 @@ public partial class TopWindow
         clockShift.X=digits.Position.X;
         clockShift.Y=digits.Position.Y;
         clockTilt.Angle=-digits.Position.X*.32;
+        // Keep the weather and live indicators attached to the same spring,
+        // with a shorter travel so they never run into the curved end cap.
+        statusShift.X=digits.Position.X*.42;
+        statusShift.Y=digits.Position.Y*.60;
         snow.Sway(flakes.Position);
         // Keep the outline pliable without changing layout or hit targets every frame.
         double x=Math.Abs(digits.Position.X)/8,y=Math.Abs(digits.Position.Y)/3.6;
-        stretch.ScaleX=1+.043*x-.025*y+impact.Position.X;
-        stretch.ScaleY=1+.055*y-.041*x+impact.Position.Y;
+        stretch.ScaleX=1+.027*x-.017*y+impact.Position.X;
+        stretch.ScaleY=1+.034*y-.025*x+impact.Position.Y;
     }
     void StopInertia()
     {
@@ -111,6 +119,7 @@ public partial class TopWindow
         digits=flakes=impact=default;
         speed=travel=default;
         clockShift.X=clockShift.Y=clockTilt.Angle=0;
+        statusShift.X=statusShift.Y=0;
         snow.Sway(default);
         stretch.ScaleX=stretch.ScaleY=1;
     }

@@ -76,7 +76,7 @@ public partial class TopWindow
     }
 
     [DllImport("user32.dll",EntryPoint="SetWindowPos")]
-    static extern bool PlacePicker(nint window,nint above,int x,int y,int width,int height,uint flags);
+    static extern bool PositionWindow(nint window,nint above,int x,int y,int width,int height,uint flags);
 
     void SelectPing()
     {
@@ -104,7 +104,7 @@ public partial class TopWindow
             Width=1,Height=1,Content=layer,Title="Прилив · область пинга"};
         void Position()
         {
-            PlacePicker(new WindowInteropHelper(picker).Handle,-1,bounds.Left,bounds.Top,bounds.Width,bounds.Height,0x0040);
+            PositionWindow(new WindowInteropHelper(picker).Handle,-1,bounds.Left,bounds.Top,bounds.Width,bounds.Height,0x0040);
             Canvas.SetLeft(guide,Math.Max(0,layer.ActualWidth/2-170));Canvas.SetTop(guide,layer.ActualHeight*.45);
         }
         picker.Loaded+=(_,_)=>{Position();picker.Dispatcher.BeginInvoke(()=>{if(picker.IsVisible)Position();});};

@@ -116,6 +116,7 @@ public partial class TopWindow
         PlaceIn(work,false);
         ApplySample(Readout.Empty with{Program="Браузер",Ram=53,Volume=60,Battery=75,Power=true,Layout="RU"});
         Time.Text=BigTime.Text="16:15";
+        ShowWeather(new(7,61,true));
         Expand(true);await WaitForReveal();
         Point At(double x,double y)=>Island.PointToScreen(new Point(x,y));
         Point Center()=>At(Island.ActualWidth/2,Island.ActualHeight/2);
@@ -145,7 +146,19 @@ public partial class TopWindow
         check(moving && !pinned && form==Form.Compact && snow.IsVisible && !PanelView.IsVisible
             && Island.ActualWidth==120 && Island.ActualHeight==34,"Open panel folds to 120 x 34");
         check((Center()-target).Length<3,"Fold follows the grab point");
-        EndDrag(work);await Task.Delay(520);
+        check(Capsule.Opacity>.99 && Time.IsVisible && MiniWeather.IsVisible && MiniWeather.Text.Contains("7°"),
+            "Clock and weather stay on the moving island");
+        EndDrag(work);
+        bool readable=true;
+        void CheckLanding(object? sender,EventArgs args)
+        {
+            readable&=Capsule.IsVisible && Capsule.Opacity>.96 && Time.IsVisible && MiniWeather.IsVisible;
+        }
+        CompositionTarget.Rendering+=CheckLanding;
+        try {CheckLanding(null,EventArgs.Empty);await Task.Delay(520);}
+        finally {CompositionTarget.Rendering-=CheckLanding;}
+        check(readable,"Clock and temperature stay visible on every frame of the glide");
+        ShowWeather(null);
         check(!Miniature && form==Form.Compact && (Center()-target).Length<3,"Free drop without drift");
 
         var frames=new List<(BitmapSource frame,int at)>();
@@ -243,6 +256,16 @@ public partial class TopWindow
         check((Center()-(catchAt+Move(-10,0))).Length<2 && coast.X==0,"Regrab cancels throw without jumping");
         EndDrag(work);await Task.Delay(420);
         check((Center()-(catchAt+Move(-10,0))).Length<2,"Second release uses the new anchor");
+        ApplyCapture(CaptureStatus.Empty with{Mic=true,Microphones=["Handy"]});
+        Compact(true);UpdateLayout();
+        origin=Center();MoveToPointer(origin.Value+Move(48,16));await Task.Delay(245);
+        EndDrag(work);UpdateLayout();
+        check(landing.IsEnabled && Mic.IsVisible && ActivityText.Text=="Handy" && Time.IsVisible &&
+            Capsule.Opacity>.95 && compactWidth>160,"Restore microphone and owner immediately on mouse-up");
+        await Task.Delay(410);
+        check(statusShift.X==0 && statusShift.Y==0 && Mic.IsVisible && Capsule.Opacity>.95,
+            "Indicators settle without a second transition");
+        ApplyCapture(CaptureStatus.Empty);
         S.Magnetic=true;S.Scale=2;Compact(true);UpdateLayout();
         origin=Center();MoveToPointer(new Point(work.Left+3,work.Top+4));EndDrag(work);
         await Task.Delay(95);
@@ -257,6 +280,8 @@ public partial class TopWindow
         Expand(true,1);await Task.Delay(420);
         origin=At(180,7);
         MoveToPointer(new Point(work.Right-3,work.Top+4));EndDrag(work);
+        check(shownSide && landing.IsEnabled && SideCapsule.IsVisible && SideTimer.IsVisible && SideActivity.Text==TimerText,
+            "Vertical countdown starts with the glide, including a fast release");
         await Task.Delay(680);UpdateLayout();
         check(form==Form.Compact && !moving && !Miniature && !pinned && SideCapsule.IsVisible &&
             SideTimer.IsVisible && SideActivity.Text==TimerText && S.TimerUntil==until,
@@ -273,10 +298,164 @@ public partial class TopWindow
         EndDrag(work);await Task.Delay(380);
         check(form==Form.Toast && Headline.Text=="Время вышло","Important notice delivered on landing");
         ClearToast();ResetTimer();ApplyCapture(CaptureStatus.Empty);
+        S.AnchorX=S.AnchorY=.5;S.Magnetic=false;S.Scale=2;
+        PlaceIn(work,false);Compact(true,true);UpdateLayout();
+        Expand(true);await WaitForReveal();
+        var nearEdge=At(6,Island.ActualHeight/2);
+        var before=PointToScreen(new Point());
+        var goal=nearEdge+Move(8,3);
+        origin=nearEdge;MoveToPointer(goal);UpdateLayout();
+        var shift=PointToScreen(new Point())-before;
+        check(moving && Math.Abs(shift.X)<=9*dpi.DpiScaleX && Math.Abs(shift.Y)<=4*dpi.DpiScaleY,
+            $"An edge pickup at 115% moves the stage only with the pointer ({shift.X:F1},{shift.Y:F1})");
+        EndDrag(work);await Task.Delay(480);UpdateLayout();
+        check((Center()-goal).Length<3 && Island.TranslatePoint(new Point(),Stage).X>=-1 &&
+            Time.IsVisible && shade.Opacity==0,"Immediate release from the far edge leaves a complete clear capsule");
+        Expand(true);await WaitForReveal();ClosePanel();await WaitForReveal(.33);
+        var duringClose=Center();
+        origin=duringClose;MoveToPointer(duringClose+Move(42,32));
+        check(!revealing && moving,"A drag takes over an unfinished close without starting a second reveal");
+        await Task.Delay(245);EndDrag(work);await Task.Delay(415);
+        check(Time.IsVisible && Capsule.Opacity==1 && !PanelView.IsVisible && shade.Opacity==0 &&
+            (Center()-(duringClose+Move(42,32))).Length<3,"Interrupted closing lands at the requested position");
+        S.Scale=1;
         S.Animate=false;S.Snow=false;
         Expand(true);UpdateLayout();origin=Center();MoveToPointer(origin.Value+Move(-30,60));UpdateLayout();
         check(moving && Island.ActualWidth==120 && !snow.IsVisible && lastFrame==0,"Reduced motion and snow switch");
         EndDrag(work);
+    }
+
+    async Task DictationChecks(Action<bool,string> check,Action<string> snap)
+    {
+        // Model paired Windows events without touching the desktop clipboard.
+        var sequence=new ClipboardStatus.PasteSequence();
+        var now=DateTime.Now;
+        var none=CaptureStatus.Empty;
+        var recording=none with{Mic=true,Microphones=["Handy","Другое приложение"]};
+        var transcribing=none with{RecentMic="Handy",MicStopped=now};
+        var voice=ClipboardStatus.PasteKind.Dictation;
+        var restore=ClipboardStatus.PasteKind.Restore;
+        var copy=ClipboardStatus.PasteKind.Normal;
+        check(sequence.Next(10,0,null,true,recording,now)==voice &&
+            sequence.Next(12,220,null,true,transcribing,now)==restore && sequence.PreviewNumber==10,
+            "Handy restore cannot invalidate a transcript waiting for the UI");
+        check(sequence.Next(13,260,"Notepad",true,transcribing,now)==copy && sequence.PreviewNumber==13,
+            "A manual copy immediately after dictation is independent");
+        check(sequence.Next(14,1500,"handy",true,none,now)==voice &&
+            sequence.Next(16,1720,"Handy",false,none,now)==restore,"Handy restores an image without a second preview");
+        check(sequence.Next(17,2500,null,true,none,now)==copy && sequence.Next(18,2700,null,true,none,now)==copy,
+            "Ordinary rapid clipboard updates stay independent");
+        check(sequence.Next(19,3200,null,true,transcribing,now.AddSeconds(35))==copy &&
+            sequence.Next(20,3550,null,false,recording,now)==copy,"Expired microphone context and ordinary screenshots");
+        check(sequence.Next(21,4200,null,true,recording,now)==voice &&
+            sequence.Next(22,4400,"Editor",true,recording,now)==copy && sequence.PreviewNumber==22,
+            "Unrelated app supersedes a pending voice preview");
+        ApplyCapture(transcribing);Compact(true);
+        const string spoken="Встреча в пятницу в три";
+        if(sequence.Next(23,5000,null,true,status.Capture,now)==voice)
+            ShowClip(new("",spoken,null,"",false,false));
+        await Task.Delay(220);
+        if(sequence.Next(24,5220,null,true,status.Capture,now)!=restore)
+            ShowClip(new("","Предыдущий фрагмент",null,"",false,false));
+        await Task.Delay(100);snap("handy-paste");
+        check(Peek.IsVisible && PeekText.Text==spoken,"Voice preview survives the simulated clipboard restore");
+        ClearClip();ApplyCapture(none);Compact(true);
+    }
+
+    async Task TransparencyChecks(Action<bool,string> check,Action<string> snap)
+    {
+        int atmosphere=S.Atmosphere;
+        var back=Stage.Background;
+        S.Atmosphere=3;
+        (byte min,byte max) Alpha()
+        {
+            UpdateLayout();
+            int width=(int)Crop.ActualWidth,height=(int)Crop.ActualHeight;
+            var img=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+            img.Render(Crop);
+            byte[] data=new byte[4*width*height];img.CopyPixels(data,width*4,0);
+            byte lo=255,hi=0;
+            for(int y=4;y<height-4;y++)
+            for(int x=26;x<width-26;x++)
+            {
+                var a=data[(y*width+x)*4+3];
+                lo=Math.Min(lo,a);hi=Math.Max(hi,a);
+            }
+            return (lo,hi);
+        }
+        foreach(int i in new[]{0,2,1})
+        {
+            S.GlassLevel=i;Compact(true);
+            var (low,high)=Alpha();
+            Stage.Background=GlassBackdrop();snap("glass-sunset-"+i);Stage.Background=back;
+            check(low>0 && low<new[]{92,135,180}[i] && high>=220,$"Tint {i} keeps the background visible through the weather and the clock solid ({low}–{high})");
+        }
+        S.GlassLevel=0;S.Snow=false;Compact(true);UpdateLayout();
+        var plain=new RenderTargetBitmap(120,34,96,96,PixelFormats.Pbgra32);
+        plain.Render(Crop);
+        var surface=new byte[120*34*4];plain.CopyPixels(surface,480,0);
+        int A(int x,int y)=>surface[(y*120+x)*4+3];
+        check(lens.Opacity==1 && !lens.IsHitTestVisible && A(75,32)-A(75,24) is >22 and <72 && A(75,17)<35,
+            $"Glass darkens gradually at the lower slope and keeps the centre clear ({A(75,32)}, {A(75,24)}, {A(75,17)})");
+        S.Snow=true;
+        var date=new DateTime(2026,6,2,18,30,0);
+        foreach(var (time,weather) in new[]{(1,1),(2,2),(3,4),(3,5),(4,6),(4,1)})
+        {
+            S.Atmosphere=SkyLandscape.Compose(time,weather);Compact(true);
+            snow.Sample(date,4.2);
+            Stage.Background=Paint("#353949");snap($"lens-{time}-{weather}");
+        }
+        snow.Sample(null,null);Stage.Background=back;
+        S.Atmosphere=3;S.GlassLevel=1;Compact(true);
+        Expand(true);await WaitForReveal(.32);
+        var partial=Alpha();
+        // Premultiplied WPF bitmap blending can round an opaque pixel to 254.
+        check(shade.Background==Brushes.Black && shade.Opacity==1 && partial.min>=254,
+            $"Desktop is covered before expanded controls become readable ({shade.Opacity}, {partial.min})");
+        await WaitForReveal();snap("glass-open");
+        check(shade.Opacity==1 && lens.Opacity==0 && Alpha().min>=254,"Open desktop panel stays opaque");
+        ClosePanel();await WaitForReveal();
+        check(shade.Opacity==0 && lens.Opacity==1 && Alpha().min<135,"Sunset returns to translucent glass when collapsed");
+        S.Atmosphere=atmosphere;Compact(true);
+    }
+
+    async Task GlassChecks(Action<bool,string> check,Action<string> snap)
+    {
+        var fill=Crop.Background;
+        var clock=snow.SnowTime;
+        await Task.Delay(180);
+        check(GameGlass && GlassEnabled && shade.Opacity==0 && !shade.IsHitTestVisible &&
+            fill.IsFrozen && !snow.Playing && !snow.IsVisible && clock==snow.SnowTime,
+            "Static game glass suspends the sky without intercepting input");
+        var prior=Stage.Background;
+        Stage.Background=Brushes.White;snap("glass-light");
+        Stage.Background=Brushes.Black;snap("glass-dark");
+        Stage.Background=GlassBackdrop();snap("glass-game");
+        Stage.Background=prior;
+        SetGameGlass(false);Compact(true);
+        check(!GlassEnabled && Strip.Effect==null && Crop.Background==Brushes.Black && snow.Playing
+            && ActivityText.Text=="144 FPS" && PingLabel.IsVisible,"Opaque game mode keeps FPS and ping");
+        SetGameGlass(true);Compact(true);
+        check(!snow.Playing && fill==Crop.Background && S.Glass,"Game glass reuses its brush independently of the desktop");
+        Expand(true,6);await WaitForReveal();snap("game-settings");
+        check(shade.Opacity==1 && snow.Opacity==1 && UsageCard.Background is SolidColorBrush {Color.A:255},
+            "Expanded game controls and cards have an opaque base");
+        StackPanel Panel()=>(StackPanel)((ScrollViewer)Pages.Content).Content;
+        void Click(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var toggles=(System.Windows.Controls.Primitives.UniformGrid)Panel().Children[1];
+        Click(((Grid)toggles.Children[2]).Children.OfType<Button>().Single());
+        snap("glass-settings");
+        check(tab==33,"Glass controls open from the game page");
+        var density=((StackPanel)Panel().Children[2]).Children.OfType<Button>().ToArray();
+        foreach(int i in new[]{0,2,1})
+        {
+            Click(density[i]);UpdateLayout();
+            check(GlassLevel==i && Crop.Background==GlassSurface.Base(i) && shade.Opacity==1,
+                "Changing the preview keeps settings opaque "+i);
+        }
+        Click(((Grid)Panel().Children[0]).Children.OfType<Button>().Single());
+        check(tab==6,"Return to game options");
+        ClosePanel();await WaitForReveal();Compact(true,true);
     }
 
     internal static async Task<int> Verify(string mode,string dir)
@@ -305,7 +484,12 @@ public partial class TopWindow
                 var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));
                 using var output=File.Create(Path.Combine(dir,label+".png"));enc.Save(output);
             }
-            if(mode=="--verify" && Environment.GetEnvironmentVariable("PRILIV_REEL") is "full" or "proof")
+            if(mode=="--verify" && Environment.GetEnvironmentVariable("PRILIV_REEL") is "sky" or "sky-proof" or "sky-test")
+            {
+                await w.AtmosphereReel(dir);
+                Check(true,"Atmosphere local export");
+            }
+            else if(mode=="--verify" && Environment.GetEnvironmentVariable("PRILIV_REEL") is "full" or "proof")
             {
                 await w.RenderReel(dir);
                 Check(true,"Rendered the local presentation from the WPF controls");
@@ -319,6 +503,7 @@ public partial class TopWindow
             }
             else if(mode=="--verify-drag")
             {
+                await w.BackgroundDragChecks(Check);
                 await w.RevealProof(Check,Snap);
                 await w.DragProof(dir,Check);
             }
@@ -345,6 +530,7 @@ public partial class TopWindow
                         values.Add(value);
                         log.Add("Measured "+value);
                         Check(w.ActivityText.Text==value+" FPS","Live FPS in the compact island");
+                        Check(w.GameGlass && !w.snow.Playing && w.shade.Opacity==0,"Glass active on live FPS samples");
                         if(values.Count==3){Snap("fps");w.Expand(true,6);await Task.Delay(400);Snap("fps-page");w.ClosePanel();}
                     }
                     await Task.Delay(450);
@@ -427,6 +613,7 @@ public partial class TopWindow
                 S.Snow=false;w.Compact();Check(!w.snow.IsVisible && !w.snow.Playing,"Snow switch");
                 S.Snow=true;S.Animate=false;w.Compact();Check(w.snow.IsVisible && !w.snow.Playing,"Still winter scene");
                 S.Animate=true;w.Compact();
+                await w.PulseChecks(Check);
                 var testClock=System.Diagnostics.Stopwatch.Frequency;
                 using(var counter=new GameFrames())
                 {
@@ -460,6 +647,7 @@ public partial class TopWindow
                 Check(w.ActivityText.Text=="144 FPS" && w.PingLabel.IsVisible && w.PingLabel.Text=="37 мс"
                     && w.PingLabel.Foreground==Mint && w.PingLabel.FontSize<w.ActivityText.FontSize,
                     "Small green game ping alongside FPS");
+                await w.GlassChecks(Check,Snap);
                 w.sideX=1;w.ApplySample(game with{ReportedPing=91});w.Compact(true);Snap("ping-side");
                 Check(w.SideActivity.IsVisible && w.SidePing.IsVisible && w.SidePing.Foreground==Gold,
                     "Amber side ping fits below FPS");
@@ -473,7 +661,10 @@ public partial class TopWindow
                 Check(GameHud.Region(area,[.5,.1,.05,.025])==new System.Drawing.Rectangle(-960,128,96,27)
                     && GameHud.Region(area,[0,0,1,1]).IsEmpty,"HUD selection stays small and follows the client on a second monitor");
                 w.gameFps=w.frames.Sample(idle);w.ApplySample(idle);w.Compact(true);
+                Check(!w.GameGlass && w.GlassEnabled && w.snow.Playing && w.Crop.Background==GlassSurface.Base(1),
+                    "Desktop glass and weather resume after leaving a game");
                 Check(w.Title=="Прилив" && w.ActivityText.Text=="" && !w.PingLabel.IsVisible,"No game readout after switching away");
+                await w.TransparencyChecks(Check,Snap);
                 var download=idle with {Download=9.5,Mic=true};
                 w.ApplySample(download);await Task.Delay(350);Snap("mic-download");
                 Check(w.Island.ActualWidth==120 && w.snow.Playing && w.Sun.IsVisible,"Compact mic keeps falling snow during downloads");
@@ -563,6 +754,7 @@ public partial class TopWindow
                 w.ApplyCapture(CaptureStatus.Empty with{RecentMic="Handy",MicStopped=DateTime.Now});
                 Check(w.Mic.Visibility==Collapsed && w.ActivityText.Text=="Handy" && w.ActivityIcon.Text=="✓","Stopped, no false live indicator");
                 w.ApplyCapture(CaptureStatus.Empty);w.Compact(true);
+                await w.DictationChecks(Check,Snap);
                 w.ShowClip(new("Скопировано","Встречаемся в 19:30 у входа",null,"Заметки",false,false));
                 await Task.Delay(375);Snap("text");
                 Check(w.PeekText.Text.StartsWith("Встречаемся") && w.Island.ActualHeight==34 && w.Island.ActualWidth<=232 && w.Headline.Text=="","Single-line text preview, no label");
@@ -586,10 +778,12 @@ public partial class TopWindow
                 w.Expand(false);await w.WaitForReveal(.35);w.ClosePanel();await w.WaitForReveal(.35);w.Expand(true);await w.WaitForReveal();
                 Check(w.PanelView.IsVisible && w.PanelView.Opacity==1 && w.Island.ActualWidth==424,"Reverse open mid-transition");
                 w.OnMusic(new MediaInfo{Active=true,Title="Вечерний город",Artist="Музыка",Aumid="Плеер",Playing=true,Pos=78,Dur=221,PosAt=DateTime.Now});
-                w.Expand(true);S.Look=8;w.ApplyLook();await Task.Delay(420);Snap("coast");
-                S.Look=0;w.ApplyLook();
+                w.Expand(true);await Task.Delay(420);Snap("player-background");
                 foreach(int value in new[]{0,2,1}){S.Scale=value;w.Shape(Form.Open,424,352,true);w.UpdateLayout();Check(Math.Abs(w.Island.ActualWidth-424*w.Scale)<1,"Scale "+value);}
                 await w.WidgetProof(Check,Snap,dir);
+                await w.MicroChecks(Check);
+                w.AtmosphereChecks(Check,Snap,dir);
+                w.WeatherRevealProof(Check,Snap);
             }
             w.Finish();w.Close();
             File.WriteAllLines(target,log);return 0;

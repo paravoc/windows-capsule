@@ -44,27 +44,31 @@ public partial class TopWindow
     {
         var btn=B(name,fn,w);btn.Background=Brushes.White;btn.Foreground=Brushes.Black;return btn;
     }
-    FrameworkElement Switch(string label,bool value,Action<bool> apply)
+    FrameworkElement Switch(string label,bool value,Action<bool> apply)=>Switch(T(label,13),value,apply);
+    FrameworkElement Switch(FrameworkElement label,bool value,Action<bool> apply)
     {
         var box=new CheckBox{IsChecked=value,Style=(Style)FindResource("Switch"),VerticalAlignment=VerticalAlignment.Center,
             LayoutTransform=new ScaleTransform(.77,.77)};
         box.Click+=(_,_)=>{apply(box.IsChecked==true);Change();};
-        var line=Pair(T(label,13),box);line.Height=30;line.Margin=new Thickness(5,1,5,1);return line;
+        var line=Pair(label,box);line.Height=30;line.Margin=new Thickness(5,1,5,1);return line;
     }
     int fromPreferences=-1;
     void Page(int id)
     {
+        if(App.Preview)id=32;
         if(pull?.Origin==null)CancelPull();
-        if(tab==8 && id is 6 or 7 or 9 or 10 or 15 or 16 or 21 or 22 or 25 or 27 or 28 or 29)fromPreferences=id;
+        if(tab==8 && id is 6 or 7 or 9 or 10 or 15 or 16 or 21 or 22 or 25 or 27 or 28 or 29 or 32)fromPreferences=id;
+        else if(fromPreferences is 29 or 32 && id is 29 or 32)fromPreferences=id;
         else if(id!=fromPreferences)fromPreferences=-1;
         StopMixer();
         LeaveNotes();
         if(id!=23) telegramList=null;
         tab=id;
+        DisplaySnow();
         if(id==26 && telegramDirect?.State!=TelegramDirect.Stage.Ready)ClearClip();
         foreach(var (i,b) in icons)
         {
-            bool yes=i==tab;
+            bool yes=i==WeatherTab?tab is 29 or 32:i==tab;
             b.Width=yes?72:22.5;
             b.Background=yes?(S.Tint?TabColors[i]:Brushes.White):Brushes.Transparent;b.Foreground=yes?Brushes.Black:S.Tint?TabColors[i]:Gray;
             if(yes)
@@ -80,6 +84,7 @@ public partial class TopWindow
         Pages.Content=null;
         Footer.Cursor=id==1?Cursors.Arrow:Cursors.Hand;
         Footer.Text=id==fromPreferences?"←  К настройкам":id>8?"←  На главную":"Прилив   ·   инструменты";
+        if(App.Preview)Footer.Text="Настройки действуют до закрытия    ·    Esc — выход";
         ShowNoteFooter();
         if(id==0){RefreshNotes();return;}
         if(id==5){Pin(true);archiveOpen=false;noteQuery="";ListNotes();return;}
@@ -143,24 +148,15 @@ public partial class TopWindow
                 break;
             case 6: GamePage(pnl);break;
             case 31: PingPage(pnl);break;
+            case 32: AtmospherePage(pnl);break;
+            case 33: GlassPage(pnl);break;
             case 7:
-                Heading("Дизайн","9 стилей");
-                string[] styles=["Чёрный","Графит","Лагуна","Слива","Мокко","Ночь","Лес","Пепел","Закат VI"];
-                string[] colors=["#202023","#30394F","#185450","#5E366B","#6D4536","#223D69","#28543B","#454549","#963967"];
-                for(int r=0;r<3;r++)
-                {
-                    var row=Row();
-                    for(int j=0;j<3;j++)
-                    {
-                        int k=r*3+j;
-                        var b=B((k==S.Look && S.Photo==""?"✓  ":"")+styles[k],()=>{S.Look=k;S.Photo="";ApplyLook();Change();Page(7);},118);
-                        b.Background=Paint(colors[k]);row.Children.Add(b);
-                    }
-                    Add(row);
-                }
-                Add(Row(B("Фото для фона",ChoosePhoto,145),B("Размер и положение",()=>Page(15),173)));
-                Add(Row(B("Микрофон и цвета",()=>Page(20),165),B("Движение",()=>Page(15),145)));
-                Add(Switch("Снег и погодные эффекты",S.Snow,v=>{S.Snow=v;DisplaySnow();}));
+                Add(Pair(T("Вид и движение",17,true),GlassButton(7)));
+                Add(Row(B("Размер и положение",()=>Page(15),178),B("Микрофон и цвета",()=>Page(20),178)));
+                if(S.Photo.Length==0)Add(B("Выбрать своё фото для фона",ChoosePhoto));
+                else Add(Row(B("Сменить фото",ChoosePhoto,178),B("Убрать фото",()=>{
+                    S.Photo="";ApplyLook();Change();Page(7);
+                },178)));
                 Add(Switch("Плавные анимации",S.Animate,v=>{S.Animate=v;Compact(true);DisplaySnow();}));
                 Add(Switch("Волна при изменении громкости",S.LiquidVolume,v=>{S.LiquidVolume=v;if(!v)EndVolume();}));
                 Add(Switch("Две капсулы при нескольких событиях",S.SplitActivities,v=>{S.SplitActivities=v;Compact();}));
@@ -168,7 +164,7 @@ public partial class TopWindow
                 Add(Switch("Тихий звук раскрытия",S.OpenSound,v=>S.OpenSound=v));
                 Add(Switch("Вертикально у боковых краёв",S.VerticalDock,v=>{S.VerticalDock=v;Compact();}));
                 Add(Switch("Цветные акценты",S.Tint,v=>{S.Tint=v;SetTints();Page(7);}));
-                Add(Switch("Визуализатор звука плеера",S.ShowVisualizer,v=>{S.ShowVisualizer=v;if(!v)App.Visualizer.Stop();}));
+                Add(Switch("Визуализатор звука плеера",S.ShowVisualizer,v=>{S.ShowVisualizer=v;SyncMusicFrames();}));
                 break;
             case 8:
                 BuildPreferences(pnl);
@@ -283,7 +279,7 @@ public partial class TopWindow
                 Add(choices);
                 Add(Switch("Имя приложения в свёрнутом островке",S.ShowNames,v=>{S.ShowNames=v;Compact(true);}));
                 Add(Switch("Цветные акценты",S.Tint,v=>{S.Tint=v;SetTints();Page(20);}));
-                Add(Row(B("Звук и устройства",()=>Page(10),156),B("К оформлению",()=>Page(7),151)));
+                Add(Row(B("Звук и устройства",()=>Page(10),156),B("Вид и движение",()=>Page(7),151)));
                 Add(Row(T("Цветной значок показывает доступ к микрофону.",11,false,Gray)));
                 break;
             case 21:

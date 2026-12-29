@@ -11,6 +11,13 @@ namespace DynamicIsland.UI;
 
 public partial class TopWindow
 {
+    void RefreshMiniGlass()
+    {
+        foreach(var shell in satellites.Values)shell.RefreshGlass();
+        // A newly pulled cell joins the dictionary only when it is released.
+        if(pull?.Preview is {} preview && preview!=pull.Origin)preview.RefreshGlass();
+    }
+
     // Transparent room around the pill keeps the liquid connection out of the
     // main window's clip. Only the visible face participates in hit testing.
     sealed partial class MiniShell : Window
@@ -28,6 +35,8 @@ public partial class TopWindow
         readonly TranslateTransform drift=new();
         readonly System.Windows.Shapes.Path bridge=new(){IsHitTestVisible=false,Stretch=Stretch.None};
         readonly Border face;
+        readonly LensFace lens=new();
+        Brush idleFill=Rest,idleEdge=Edge;
         readonly Grid stage=new();
         nint hwnd;
         bool closing;
@@ -83,11 +92,13 @@ public partial class TopWindow
             wide=full;high=tall;
             SpanX=stage.Width=Math.Max(216,Math.Max(cornerSize,Math.Max(full,SideWidth(ids.Length)))+100);
             SpanY=stage.Height=Math.Max(188,Math.Max(cornerSize,Math.Max(tall,SideHeight(ids.Length)))+100);
-            face=new Border{Width=full,Height=tall,Background=Rest,BorderBrush=Edge,BorderThickness=new(1),
+            face=new Border{Width=full,Height=tall,BorderThickness=new(1),
                 CornerRadius=new(17),RenderTransform=new TransformGroup{Children={bounce,drift}},RenderTransformOrigin=new(.5,.5),
                 HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+            RefreshGlass();
             var layout=new Grid{ClipToBounds=true};
             face.Child=layout;
+            layout.Children.Add(lens);
             layout.Children.Add(items);
             bead.HorizontalAlignment=HorizontalAlignment.Center;
             bead.IsHitTestVisible=false;bead.Opacity=0;
@@ -115,6 +126,20 @@ public partial class TopWindow
                 }
             };
             Render();
+        }
+        internal void RefreshGlass()
+        {
+            // Let the existing border follow the live corner radii. Nothing
+            // needs to be rasterized or rebuilt when a widget changes shape.
+            bool glass=main.GlassEnabled;
+            idleFill=glass?GlassSurface.Base(main.GlassLevel):Rest;
+            idleEdge=glass?Brushes.Transparent:Edge;
+            items.Effect=glass?GlassSurface.Ink:null;
+            lens.Visibility=glass?Visibility.Visible:Visibility.Collapsed;
+            // Keep the drag and merge cues until Settle or Mark(false).
+            if(main.pull?.Target==this || main.pull?.Preview==this)return;
+            face.Background=idleFill;
+            face.BorderBrush=idleEdge;
         }
         internal void Render()
         {
@@ -168,6 +193,7 @@ public partial class TopWindow
             var c=Dock.Corners;
             double f=Math.Clamp(Math.Min(wide,high)/34,1,1.65);
             face.CornerRadius=new(c.TopLeft*f,c.TopRight*f,c.BottomRight*f,c.BottomLeft*f);
+            lens.Contour(face.CornerRadius,1);
             int left=(int)Math.Round(Dock.Center.X-Center.X*sx),top=(int)Math.Round(Dock.Center.Y-Center.Y*sy);
             var old=PointToScreen(new Point());
             if(old.X!=left || old.Y!=top)SetWindowPos(hwnd,0,left,top,0,0,0x0015);
@@ -243,9 +269,9 @@ public partial class TopWindow
             bead.Opacity=(fromPanel?1:Ease((shapeGap-11)/18))*(1-Ease(open/.48));
             items.Opacity=Ease((open-.18)/.82);
             stage.Opacity=fromPanel || !Motion?1:Ease(gap/5);
-            var skin=main.Crop.Background??Rest;
-            face.Background=gap<0?Rest:open<.5?skin:Rest;
-            face.BorderBrush=gap<=0?bead.Foreground:open<.5?skin:Edge;
+            var skin=idleFill==Rest?main.Crop.Background??Rest:idleFill;
+            face.Background=gap<0?idleFill:open<.5?skin:idleFill;
+            face.BorderBrush=gap<=0?bead.Foreground:open<.5?skin:idleEdge;
             bridge.Data=null;
             if(!Motion || gap<=0 || shapeGap>=112 || size<.001)return;
             Point Local(Point p)=>new(Center.X+(p.X-center.X)/sx,Center.Y+(p.Y-center.Y)/sy);
@@ -262,8 +288,8 @@ public partial class TopWindow
         {
             stage.Opacity=1;
             bridge.Data=null;
-            face.Background=Rest;
-            face.BorderBrush=Edge;
+            face.Background=idleFill;
+            face.BorderBrush=idleEdge;
             drift.X=drift.Y=0;
             Tween(face,WidthProperty,wide,155,snap,true);
             Tween(face,HeightProperty,high,155,snap,true);
@@ -274,8 +300,8 @@ public partial class TopWindow
         }
         internal void Mark(bool on)
         {
-            face.BorderBrush=on?Mint:Edge;
-            face.Background=on?Paint("#0A2723"):Rest;
+            face.BorderBrush=on?Mint:idleEdge;
+            face.Background=on?Paint("#0A2723"):idleFill;
             Tween(bounce,ScaleTransform.ScaleXProperty,on?1.035:1,115,false,true);
             Tween(bounce,ScaleTransform.ScaleYProperty,on?1.07:1,115,false,true);
         }

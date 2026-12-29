@@ -47,12 +47,7 @@ public partial class TopWindow
             lastSong=id;S.Tracks++;
         }
         media=song;
-        if(song.Playing && !App.Checking)
-        {
-            if(S.ShowVisualizer && !App.Visualizer.Running) App.Visualizer.Start();
-            if(!musicFrames.IsEnabled) musicFrames.Start();
-        }
-        else { musicFrames.Stop(); if(App.Visualizer.Running) App.Visualizer.Stop(); }
+        SyncMusicFrames();
         Playing.Visibility=song.Active?Visible:Collapsed;
         NoSong.Visibility=song.Active?Collapsed:Visible;
         ShowNoteFooter();
@@ -75,6 +70,13 @@ public partial class TopWindow
         }
         likeBtn.Foreground=S.Likes.Contains(id)?Paint("#F46982"):Gray;
         DrawPosition();Compact();
+    }
+    void SyncMusicFrames()
+    {
+        bool play=media.Playing && !App.Checking && !GameGlass && !closed;
+        if(play && S.ShowVisualizer && !App.Visualizer.Running)App.Visualizer.Start();
+        if((!play || !S.ShowVisualizer) && App.Visualizer.Running)App.Visualizer.Stop();
+        if(play!=musicFrames.IsEnabled)musicFrames.IsEnabled=play;
     }
     void Bars(object? sender,EventArgs e)
     {
@@ -110,7 +112,7 @@ public partial class TopWindow
     void UpdateTime()
     {
         var now=DateTime.Now;
-        Time.Text=BigTime.Text=now.ToString("HH:mm");
+        SetClock(now.ToString("HH:mm"));
         DateLine.Text=now.ToString("dddd, d MMMM");
         if(S.Day!=now.ToString("yyyyMMdd"))
         {
@@ -141,10 +143,11 @@ public partial class TopWindow
             PollWeather();
             RemindTelegram(DateTimeOffset.Now);
             var metrics=(form==Form.Open && tab==6) || Detached(CpuPart);
-            bool enabled=S.ShowGameFps,pingEnabled=S.ShowGamePing;
+            bool enabled=S.ShowGameFps,pingEnabled=S.ShowGamePing,glassGames=S.GlassInGames;
             uint manual=manualGame,excluded=excludedGame;
-            var sample=await Task.Run(()=>monitor.Read(metrics,enabled || pingEnabled,manual,pingEnabled));
-            bool Obsolete()=>closed || enabled!=S.ShowGameFps || pingEnabled!=S.ShowGamePing || manual!=manualGame || excluded!=excludedGame;
+            var sample=await Task.Run(()=>monitor.Read(metrics,enabled || pingEnabled || glassGames,manual,pingEnabled));
+            bool Obsolete()=>closed || enabled!=S.ShowGameFps || pingEnabled!=S.ShowGamePing ||
+                glassGames!=S.GlassInGames || manual!=manualGame || excluded!=excludedGame;
             if(Obsolete())return;
             if(excluded!=0 && sample.GamePid==excluded)sample=sample with{GamePid=0,ReportedFps=null,ReportedPing=null};
             if(tickNo++%16==0)
@@ -198,7 +201,10 @@ public partial class TopWindow
             else if(next.Drives.Except(status.Drives).FirstOrDefault() is string added)Toast("Накопитель","Подключён диск "+added,"","\uE88E");
             else if(status.Drives.Except(next.Drives).FirstOrDefault() is string removed)Toast("Накопитель","Отключён диск "+removed,"","\uE88E");
         }
+        ChargeEdge(next);
+        bool gameChanged=(status.GamePid!=0)!=(next.GamePid!=0);
         primed=true;status=next;
+        if(gameChanged && form!=Form.Compact)DisplaySnow();
         ReadHud(next);
         SyncSatellites();
         RefreshCapture();
@@ -300,7 +306,7 @@ public partial class TopWindow
         App.Notifications.Toast-=ReceiveNotification;
         telegramDirect?.Shutdown();
         telegram.Clear();
-        landing.Stop();StopInertia();StopReveal();
+        CancelDragFrame();landing.Stop();StopInertia();StopReveal();
         snow.Set(false,false,Scale,false);
         foreach(var t in new[]{pulse,banner,persist,musicFrames,timerBeat,watchBeat,pinBeat})t.Stop();
         if(host!=null) { foreach(int id in keys.Keys)UnregisterHotKey(host.Handle,id);host.RemoveHook(Hook); }

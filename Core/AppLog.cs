@@ -13,6 +13,7 @@ public static class AppLog
 
     public static void Write(string line)
     {
+        if (App.Preview) return;
         lock (Lock)
         {
             try

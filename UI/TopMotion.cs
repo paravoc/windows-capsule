@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Forms=System.Windows.Forms;
@@ -45,7 +46,8 @@ public partial class TopWindow
     {
         var previous=form;
         bool newLayout=next==Form.Compact && shownSide!=SideDocked;
-        bool change=next!=previous || newLayout;
+        bool change=next!=previous || newLayout || (moving && revealing);
+        if(change || moving || !Motion)StopTimerLift();
         if(next==Form.Compact)shownSide=SideDocked;
         form=next;
         if(change)
@@ -57,6 +59,8 @@ public partial class TopWindow
         }
         SyncPinCycle();
         DisplaySnow();
+        if(change && !snap && !moving && Motion && (next==Form.Open || previous==Form.Open))
+            snow.Reveal(next==Form.Open);
         var view=next==Form.Open?PanelView:next==Form.Toast?Notice:next==Form.Peek?Peek:CompactLayer;
         if(newLayout && revealing)StopReveal();
         if(next!=Form.Compact) {view.Width=w*Scale;view.Height=h*Scale;}
@@ -74,6 +78,7 @@ public partial class TopWindow
             RevealPanel(w*Scale,h*Scale);
             return;
         }
+        if(change || snap)SetBackdrop(next==Form.Compact?0:1,moving && !snap);
         int ms=moving?FoldMs:next==Form.Open?OpenMs:next==Form.Toast?300:next==Form.Peek?222:change?CloseMs:262;
         Tween(Island,WidthProperty,w*Scale,ms,snap,!moving);
         Tween(Island,HeightProperty,h*Scale,ms,snap,next!=Form.Compact);
@@ -110,11 +115,13 @@ public partial class TopWindow
                 layer.RenderTransform=Transform.Identity;
                 continue;
             }
-            var fadeIn=new DoubleAnimation(opacity,1,TimeSpan.FromMilliseconds(moving?112:next==Form.Peek?124:150)){
-                BeginTime=TimeSpan.FromMilliseconds(moving?29:0),FillBehavior=FillBehavior.Stop};
-            layer.Opacity=opacity;
-            fadeIn.Completed+=(_,_)=>{if(layer.IsHitTestVisible)layer.Opacity=1;};
-            double start=moving?1.42:.86;
+            // A quick drop can reverse an unfinished fold. Keep the current
+            // opacity, and let the incoming clock lead the outgoing fade.
+            bool handoff=next==Form.Compact && (moving || newLayout);
+            var fadeIn=new DoubleAnimation(opacity,1,TimeSpan.FromMilliseconds(handoff?96:next==Form.Peek?124:150)){
+                FillBehavior=FillBehavior.Stop,EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}};
+            layer.Opacity=1;
+            double start=moving?(opacity>.01?layer.RenderTransform.Value.M11:1.08):.86;
             var zoom=new ScaleTransform(start,start);
             layer.RenderTransform=zoom;
             Tween(zoom,ScaleTransform.ScaleXProperty,1,ms,false,!moving);
@@ -129,7 +136,7 @@ public partial class TopWindow
     double dockLeft,dockTop;
     int sideX,sideY;
     bool shownSide;
-    bool SideDocked=>S.VerticalDock && sideX!=0 && !Miniature;
+    bool SideDocked=>S.VerticalDock && sideX!=0 && !moving;
     Viewbox CompactLayer=>shownSide?SideCapsule:Capsule;
     double compactWidth=120,compactHeight=34;
     const int FoldMs=185;
@@ -138,15 +145,15 @@ public partial class TopWindow
     bool fromStrip,fromNote,fromWatch,fromTelegram;
     void InitMotion()
     {
-        Island.RenderTransform=new TransformGroup{Children={stretch,offset,foldShift,coast,nudge}};
+        Island.RenderTransform=new TransformGroup{Children={stretch,offset,foldShift,coast,nudge,timerLift}};
         Island.RenderTransformOrigin=new Point(.5,.5);
         Time.RenderTransformOrigin=new Point(.5,.5);
         Time.RenderTransform=new TransformGroup{Children={clockTilt,clockShift}};
+        StatusArea.RenderTransform=statusShift;
         landing.Tick+=(_,_)=>RestoreAfterDrop();
         Strip.MouseLeftButtonDown+=StartDrag;
         SideStrip.MouseLeftButtonDown+=StartDrag;
-        HeaderHandle.MouseLeftButtonDown+=StartDrag;
-        ClockHandle.MouseLeftButtonDown+=StartDrag;
+        InitBackgroundDrag();
         Island.PreviewMouseMove+=DragPill;
         Island.PreviewMouseLeftButtonUp+=ReleasePill;
         Island.LostMouseCapture+=(_,_)=>{if(origin.HasValue && Mouse.Captured!=Island)EndDrag();};
@@ -199,6 +206,9 @@ public partial class TopWindow
             Left=Math.Clamp(dockLeft-Width/2,work.Left/sx,Math.Max(work.Left/sx,work.Right/sx-Width));
             Top=Math.Clamp(dockTop-Height/2,work.Top/sy,Math.Max(work.Top/sy,work.Bottom/sy-Height));
         }
+        // Begin restoring the live strip on mouse-up, in the same frame
+        // as the glide. The landing timer only holds off hover and alerts.
+        if(glide && landing.IsEnabled)Compact();
         RoundEdges(glide);
     }
     double areaLeft,areaTop,areaRight,areaBottom;
@@ -208,10 +218,25 @@ public partial class TopWindow
         // A fast release can precede the last layout pass of the fold. Dock to the
         // final size and let the glide finish without retargeting on every resize.
         if(landing.IsEnabled && !glide)return;
-        double w=landing.IsEnabled?60*Scale:Island.ActualWidth/2;
-        double h=landing.IsEnabled?17*Scale:Island.ActualHeight/2;
+        double w=landing.IsEnabled?compactWidth*Scale/2:Island.ActualWidth/2;
+        double h=landing.IsEnabled?compactHeight*Scale/2:Island.ActualHeight/2;
         double left=Math.Clamp(dockLeft,areaLeft+w,Math.Max(areaLeft+w,areaRight-w))-Width/2;
         double top=Math.Clamp(dockTop,areaTop+h,Math.Max(areaTop+h,areaBottom-h))-Height/2;
+        // A release can arrive in the first folding frame, while the visible
+        // centre still trails an off-centre grip. Reserve only the missing
+        // edge of the final strip and compensate its on-screen position.
+        if(glide && landing.IsEnabled)
+        {
+            double oldX=Left,oldY=Top;
+            double fitX=Math.Clamp(oldX,left-Width/2+w,left+Width/2-w);
+            double fitY=Math.Clamp(oldY,top-Height/2+h,top+Height/2-h);
+            if(fitX!=oldX || fitY!=oldY)
+            {
+                MoveStage(fitX,fitY,VisualTreeHelper.GetDpi(this));
+                offset.X+=oldX-Left;
+                offset.Y+=oldY-Top;
+            }
+        }
         // A very short pull from an off-centre grip may leave little room to
         // open the panel later. Follow a growing edge only when it reaches the frame.
         if(!glide && form!=Form.Compact)
@@ -262,14 +287,47 @@ public partial class TopWindow
         fromTelegram=fromStrip && (TelegramChip.IsMouseOver || SideTelegram.IsMouseOver);
         fromExtra=fromStrip && (ExtraHost.IsMouseOver || SideExtra.IsMouseOver)?extraPage:-1;
         fromWatch=fromStrip && (WatchChip.IsMouseOver || SideWatch.IsMouseOver);
-        origin=PointToScreen(e.GetPosition(this));
+        origin=CursorOnScreen();
+        pressedAt=System.Diagnostics.Stopwatch.GetTimestamp();
         if(!Island.CaptureMouse()){origin=null;return;}
         e.Handled=true;
     }
+    long pressedAt;
+    bool dragFrame;
+    nint dragHandle;
     void DragPill(object sender,MouseEventArgs e)
     {
-        if(origin.HasValue && e.LeftButton==MouseButtonState.Pressed)
-            MoveToPointer(PointToScreen(e.GetPosition(this)));
+        if(!origin.HasValue || e.LeftButton!=MouseButtonState.Pressed || dragFrame)return;
+        if(!moving || !Motion)
+        {
+            // Start the fold before the first render, so its WPF clocks are
+            // already active when the frame handler samples their transforms.
+            MoveToPointer(CursorOnScreen());
+            if(!moving || !Motion)return;
+        }
+        // A high polling rate mouse can deliver many moves between two frames.
+        // Sample the desktop cursor once, independently of our own moving HWND.
+        dragFrame=true;
+        CompositionTarget.Rendering+=DrawDrag;
+    }
+    void DrawDrag(object? sender,EventArgs e)
+    {
+        CancelDragFrame();
+        if(!origin.HasValue || closed || Mouse.Captured!=Island)return;
+        var cursor=CursorOnScreen();
+        if(moving && cursor==origin.Value)FollowPointer(cursor,default,VisualTreeHelper.GetDpi(this));
+        else MoveToPointer(cursor);
+        if(moving && (Math.Abs(foldShift.X)>.1 || Math.Abs(foldShift.Y)>.1))
+        {
+            dragFrame=true;
+            CompositionTarget.Rendering+=DrawDrag;
+        }
+    }
+    void CancelDragFrame()
+    {
+        if(!dragFrame)return;
+        dragFrame=false;
+        CompositionTarget.Rendering-=DrawDrag;
     }
     // Move the transparent stage during the gesture only. In particular a pill
     // dragged down from the top leaves its former top-aligned local origin.
@@ -299,10 +357,26 @@ public partial class TopWindow
         var (ax,ay)=Magnet((cursor.X/sx-l)/(r-l),(cursor.Y/sy-t)/(b-t),r-l,b-t);
         var aim=ClampPointer(cursor,dpi);
         double x=aim.X,y=aim.Y;
-        Left=TrackAxis(Left,delta.X,l,r,Width,x,l+ax*(r-l),212*Scale,164*Scale);
-        Top=TrackAxis(Top,delta.Y,t,b,Height,y,t+ay*(b-t),176*Scale,92*Scale);
+        // Reserve room around the *visible* centre during the fold. A press
+        // near the edge of the large panel can be 200 DIP from that centre.
+        double left=TrackAxis(Left,delta.X,l,r,Width,x+foldShift.X,l+ax*(r-l),212*Scale,76*Scale);
+        double top=TrackAxis(Top,delta.Y,t,b,Height,y+foldShift.Y,t+ay*(b-t),176*Scale,40*Scale);
+        MoveStage(left,top,dpi);
         offset.X=x-Left-Width/2;
         offset.Y=y-Top-Height/2;
+    }
+    void MoveStage(double left,double top,DpiScale dpi)
+    {
+        double sx=dpi.DpiScaleX,sy=dpi.DpiScaleY;
+        int x=(int)Math.Round(left*sx),y=(int)Math.Round(top*sy);
+        if(x==Math.Round(Left*sx) && y==Math.Round(Top*sy))return;
+        // One diagonal move instead of two separately composited axis changes.
+        const uint keepSizeOrderAndFocus=0x0001|0x0004|0x0010|0x0200;
+        if(dragHandle==0 || !PositionWindow(dragHandle,0,x,y,0,0,keepSizeOrderAndFocus))
+        {
+            Left=left;
+            Top=top;
+        }
     }
     void MoveToPointer(Point cursor)
     {
@@ -310,10 +384,12 @@ public partial class TopWindow
         var delta=cursor-p;
         if(delta.LengthSquared==0 || (!moving && delta.Length<6))return;
         var dpi=VisualTreeHelper.GetDpi(this);
-        if(!moving)
+        bool pickup=!moving;
+        if(pickup)
         {
             var grip=ClampPointer(p,dpi);
             moving=true;
+            dragHandle=new WindowInteropHelper(this).Handle;
             landing.Stop();
             PauseBanners();
             if(form==Form.Open){Keyboard.ClearFocus();Pin(false);}
@@ -325,8 +401,6 @@ public partial class TopWindow
             Tween(offset,TranslateTransform.YProperty,offset.Y,0,true);
             Tween(foldShift,TranslateTransform.XProperty,x,0,true);
             Tween(foldShift,TranslateTransform.YProperty,y,0,true);
-            Tween(foldShift,TranslateTransform.XProperty,0,FoldMs);
-            Tween(foldShift,TranslateTransform.YProperty,0,FoldMs);
             CatchCapsule();
             Compact(false,true);
             RoundEdges();
@@ -334,12 +408,19 @@ public partial class TopWindow
         origin=cursor;
         var travelDip=new Vector(delta.X/dpi.DpiScaleX,delta.Y/dpi.DpiScaleY);
         FollowPointer(cursor,travelDip,dpi);
+        if(pickup)
+        {
+            // WPF returns the destination until a new animation has ticked.
+            // Position the stage using the original grip before starting it.
+            Tween(foldShift,TranslateTransform.XProperty,0,FoldMs);
+            Tween(foldShift,TranslateTransform.YProperty,0,FoldMs);
+        }
         PushContents(travelDip);
     }
     void ReleasePill(object sender,MouseButtonEventArgs e)
     {
         if(origin==null)return;
-        if(moving)MoveToPointer(PointToScreen(e.GetPosition(this)));
+        if(moving || dragFrame)MoveToPointer(CursorOnScreen());
         bool click=fromStrip && !moving;
         EndDrag();e.Handled=true;
         if(click)OpenStripItem();
@@ -353,6 +434,8 @@ public partial class TopWindow
     }
     void EndDrag(System.Drawing.Rectangle? work=null)
     {
+        CancelDragFrame();
+        pressedAt=0;
         var cursor=origin;origin=null;
         if(Island.IsMouseCaptured)Island.ReleaseMouseCapture();
         if(!moving || cursor is not Point p)return;

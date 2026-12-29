@@ -34,7 +34,7 @@ public partial class TopWindow
             [NewNotePart]    = ("\uE710","Новая заметка",146,5),
             [GamePart]       = ("\uE7FC","Игры и загрузки",158,6),
             [PingPart]       = ("\uE968","Пинг игры",118,31),
-            [DesignPart]     = ("\uE790","Дизайн",110,7),
+            [DesignPart]     = ("\uE912","Вид и движение",148,7),
             [SettingsPart]   = ("\uE713","Настройки",128,8),
             [BellPart]       = ("\uEA8F","Уведомления Windows",148,9),
             [TelegramPart]   = ("\uE724","Telegram",135,23),
@@ -89,7 +89,7 @@ public partial class TopWindow
 
     void InitExtraPulls()
     {
-        string[] tabs=[HomePart,TimerPart,QuietPart,TotalsPart,ShelfPart,NotesPart,GamePart,DesignPart,SettingsPart];
+        string[] tabs=[HomePart,TimerPart,QuietPart,TotalsPart,ShelfPart,NotesPart,GamePart,WeatherPart,SettingsPart];
         for(int i=0;i<tabs.Length;i++)
             if(tabs[i]!=TimerPart)PullFrom(icons[i],tabs[i]);
 

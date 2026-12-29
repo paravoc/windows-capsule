@@ -62,7 +62,7 @@ public partial class TopWindow
 
         Group("Островок", Blue,
             ("\uE7F4", "Экран и запуск", () => Page(15), LayoutPart),
-            ("\uE790", "Оформление", () => Page(7), DesignPart),
+            ("\uE912", "Вид и движение", () => Page(7), DesignPart),
             ("\uE9D9", "Что показывать", () => IslandPreferences(panel), null));
         Group("Уведомления", Gold,
             ("\uEA8F", "Уведомления Windows", () => Page(9), BellPart),

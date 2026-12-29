@@ -61,11 +61,14 @@ public partial class TopWindow
         pingButton.Foreground=S.Tint?Mint:Brushes.White;
         pingButton.Height=26;
         c.Add(Pair(T("Игры и загрузки",17,true),pingButton));
-        var options=new UniformGrid{Rows=1,Columns=2};
+        var options=new UniformGrid{Rows=1,Columns=3};
         options.Children.Add(Switch("Счётчик FPS",S.ShowGameFps,v=>{
             S.ShowGameFps=v;manualGame=excludedGame=0;gameFps=null;Compact();
         }));
         options.Children.Add(Switch("Пинг игры",S.ShowGamePing,v=>{S.ShowGamePing=v;ClearHud();Compact();}));
+        var glassOption=Switch(GlassButton(6),S.GlassInGames,SetGameGlass);
+        glassOption.ToolTip="Стекло в играх";
+        options.Children.Add(glassOption);
         c.Add(options);
         var fps=T("",12,true,Mint);
         var latency=T("",11,true,Gray);

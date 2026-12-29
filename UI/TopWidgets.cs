@@ -64,6 +64,7 @@ public partial class TopWindow
         if(outline==null)return;
         double split=shownSide || moving || form!=Form.Compact ? 0 : (double)GetValue(SplitProperty);
         Crop.Clip=ActivityRim.Cut(outline,Crop.ActualWidth,Crop.ActualHeight,Scale,split);
+        lens.Contour(Island.CornerRadius,Scale,split);
         rim.Outline(Island.CornerRadius,Scale,split);
     }
 
@@ -211,7 +212,7 @@ public partial class TopWindow
         VpnHome.Visibility=vpn?Visible:Collapsed;
         VpnKey.Visibility=SideVpn.Visibility=vpn && !mini?Visible:Collapsed;
         Time.Margin=vpn && !mini?new Thickness(0,0,9,0):default;
-        bool temperature=weatherNow!=null && !Detached(WeatherPart) && !mini && !mic && !cam && !music && !messages && !watch && mode=="";
+        bool temperature=weatherNow!=null && !Detached(WeatherPart) && !mic && !cam && !music && !messages && !watch && mode=="";
         MiniWeather.Visibility=SideWeather.Visibility=temperature?Visible:Collapsed;
         bool volume=!mini && volumeLevel!=null && !Detached(AudioPart);
         bool torrent=steamNow==null && torrentNow!=null;
